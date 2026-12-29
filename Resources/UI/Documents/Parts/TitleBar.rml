@@ -1,0 +1,95 @@
+	<div class="titlebar">
+		<div class="brand">
+			<div class="brand-mark"><span></span><span></span><span></span><span class="accent"></span></div>
+			<span>UEDumper</span>
+		</div>
+
+		<div class="menu">
+			<button class="menu-button" data-class-open="open_menu == 'project'" data-event-click="open_menu = open_menu == 'project' ? '' : 'project'"><span>Project</span></button>
+			<div class="menu-panel" data-if="open_menu == 'project'">
+				<button class="menu-item" data-if="screen == 'start'" data-event-click="menu_action('load_project')">
+					<span>Load project…</span><span class="hint">.uedproj</span>
+				</button>
+				<div data-if="screen != 'start'" class="menu-group">
+					<button class="menu-item" data-attrif-disabled="!has_packages" data-event-click="menu_action('save_project')"><span>Save project</span></button>
+					<div class="menu-separator"></div>
+					<button class="menu-item" data-attrif-disabled="!has_packages" data-event-click="menu_action('generate')"><span>Generate SDK or MDK…</span></button>
+					<button class="menu-item" data-attrif-disabled="!has_packages" data-event-click="menu_action('generate_dumpspace')"><span>Generate Dumpspace files</span></button>
+					<button class="menu-item" data-attrif-disabled="!dsu_ready" data-event-click="menu_action('upload_dumpspace')"><span>Upload to Dumpspace…</span></button>
+					<button class="menu-item" data-attrif-disabled="!has_packages" data-event-click="menu_action('generate_ida_mappings')"><span>Generate IDA mappings</span></button>
+					<button class="menu-item" data-attrif-disabled="!has_packages" data-event-click="menu_action('generate_fnames')"><span>Generate FName dump</span></button>
+					<button class="menu-item" data-attrif-disabled="!has_engine" data-event-click="menu_action('generate_gobjects')"><span>Generate GObjects dump</span></button>
+					<button class="menu-item" data-attrif-disabled="!has_engine" data-event-click="menu_action('generate_vtables')"><span>Generate vtable dump</span></button>
+				</div>
+				<div data-if="screen != 'start' || process_found || project_created" class="menu-group">
+					<div class="menu-separator"></div>
+					<button class="menu-item" data-attrif-disabled="screen == 'live' || screen == 'dumping'" data-event-click="menu_action('close_project')">
+						<span>Close project</span><span class="hint">Detach</span>
+					</button>
+				</div>
+			</div>
+		</div>
+
+		<div class="menu">
+			<button class="menu-button" data-class-open="open_menu == 'edit'" data-event-click="open_menu = open_menu == 'edit' ? '' : 'edit'"><span>Edit</span></button>
+			<div class="menu-panel" data-if="open_menu == 'edit'">
+				<button class="menu-item" data-event-click="menu_action('export_log')">
+					<span>Export log</span><span class="hint">log.txt</span>
+				</button>
+				<div data-if="has_packages" class="menu-group">
+					<div class="menu-separator"></div>
+					<button class="menu-item" data-event-click="menu_action('undefined_structs')"><span>Undefined structs…</span></button>
+					<button class="menu-item" data-event-click="menu_action('copy_package_names')"><span>Copy package names</span></button>
+					<button class="menu-item" data-event-click="menu_action('save_changes')">
+						<span>Save changes</span><span class="hint">StructDefinitions.txt</span>
+					</button>
+				</div>
+				<div data-if="screen == 'live'" class="menu-group">
+					<div class="menu-separator"></div>
+					<button class="menu-item" data-event-click="menu_action('toggle_guess_class')">
+						<span>Get object by class</span>
+						<span class="icon check-mark" data-if="guess_super_class">&#xf00c;</span>
+					</button>
+					<button class="menu-item" data-if="guess_super_class" data-event-click="menu_action('clear_superclass_cache')"><span>Clear superclass cache</span></button>
+				</div>
+			</div>
+		</div>
+
+		<button class="menu-button pressed" data-if="screen == 'live'" data-event-click="menu_action('request_exit_live')">
+			<span class="icon icon-12">&#xf04d;</span><span>Exit live editor</span>
+		</button>
+		<button class="menu-button" data-if="screen == 'editor'" data-attrif-disabled="offline" data-event-click="menu_action('request_live')">
+			<span class="icon icon-12">&#xf04b;</span><span>Live editor</span>
+		</button>
+
+		<button class="menu-button" data-if="(screen == 'start' &amp;&amp; process_found) || screen == 'failed' || screen == 'editor' || screen == 'live'" data-event-click="script('open_screen')">
+			<span class="icon icon-12">&#xf15b;</span><span>Scripts</span>
+		</button>
+		<button class="menu-button pressed" data-if="screen == 'scripts'" data-event-click="script('close_screen')">
+			<span class="icon icon-12">&#xf060;</span><span>Close scripts</span>
+		</button>
+
+		<button class="menu-button" data-event-click="menu_action('open_settings')"><span>Help</span></button>
+
+		<div class="project-crumb" data-if="project_created || has_packages || screen == 'dumping' || screen == 'failed'">
+			<span class="titlebar-sep"></span>
+			<span class="name">{{project_name}}</span>
+			<span class="mono faint" data-if="!offline &amp;&amp; process_found">{{process_name}}</span>
+		</div>
+
+		<div class="titlebar-right">
+			<button class="palette-trigger" data-if="has_packages" data-event-click="menu_action('open_palette')">
+				<span class="icon icon-13">&#xf002;</span><span>Go to object</span><span class="kbd push-right"><span>Ctrl K</span></span>
+			</button>
+			<span class="chip" data-if="engine_short != ''"><span>{{engine_short}}</span></span>
+			<span class="chip live" data-if="script_running &amp;&amp; screen != 'scripts'" data-event-click="script('open_screen')"><span class="dot"></span><span>Script running</span></span>
+			<span class="chip busy" title="An AI agent is using a tool of the MCP server" data-if="mcp_tool != ''"><span class="dot"></span><span>Agent: {{mcp_tool}}</span></span>
+			<span class="chip" data-class-attached="status_state == 'attached'" data-class-live="status_state == 'live'" data-class-busy="status_state == 'busy'">
+				<span class="dot"></span><span>{{status_text}}</span>
+			</span>
+			<button class="icon-button theme-toggle" data-event-click="light_theme = !light_theme">
+				<span class="icon icon-15 icon-sun">&#xf185;</span>
+				<span class="icon icon-15 icon-moon">&#xf186;</span>
+			</button>
+		</div>
+	</div>

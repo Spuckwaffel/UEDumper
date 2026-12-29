@@ -1,0 +1,101 @@
+	<div class="layer" data-if="dialog == 'engine-config'">
+		<div class="shade" data-event-click="close_dialog"></div>
+		<div class="dialog dialog-config">
+			<div class="dialog-head">
+				<h2>Engine config</h2>
+				<button class="icon-button push-right" data-event-click="close_dialog"><span class="icon icon-15">&#xf00d;</span></button>
+			</div>
+			<div class="dialog-body">
+				<p class="faint small mono">{{config_path}}</p>
+				<p class="muted">Offsets are RVAs, such as <code>0x4B08490</code>, or byte signatures, such as <code>48 8B 05 ? ? ? ?</code>, which are followed as RIP-relative. They are relative to the game's main module, or to the module in the Module box, such as <code>Returnal-Core-Win64-Shipping.dll</code> in modular builds. Empty offsets are searched for when dumping, and Find offsets searches the game and the engine's modules for GNames, GObjects, GWorld, WorldSignificanceManagers, ProcessEvent and DrawTransition now.</p>
+
+				<div class="settings-section">
+					<div class="settings-row">
+						<span class="settings-label">Engine version</span>
+						<select class="select-block mono" data-value="config_version">
+							<option data-for="version : config_versions" data-attr-value="version">{{version}}</option>
+						</select>
+					</div>
+					<div class="settings-row">
+						<span class="settings-label">GObjects</span>
+						<input type="text" class="input mono" data-attr-placeholder="config_GObjects_placeholder" data-value="config_gobjects"/>
+						<input type="text" class="input mono" placeholder="Main module" title="Module the offset is relative to" data-value="config_gobjects_module"/>
+						<span class="settings-port"></span>
+					</div>
+					<div class="settings-row">
+						<span class="settings-label">GNames</span>
+						<input type="text" class="input mono" data-attr-placeholder="config_GNames_placeholder" data-value="config_gnames"/>
+						<input type="text" class="input mono" placeholder="Main module" title="Module the offset is relative to" data-value="config_gnames_module"/>
+						<span class="settings-port"></span>
+					</div>
+					<div class="settings-row">
+						<span class="settings-label">GWorld</span>
+						<input type="text" class="input mono" data-attr-placeholder="config_GWorld_placeholder" data-value="config_gworld"/>
+						<input type="text" class="input mono" placeholder="Main module" title="Module the offset is relative to" data-value="config_gworld_module"/>
+						<span class="settings-port"></span>
+					</div>
+					<div class="settings-row">
+						<span class="settings-label">GEngine</span>
+						<input type="text" class="input mono" data-attr-placeholder="config_GEngine_placeholder" data-value="config_gengine"/>
+						<input type="text" class="input mono" placeholder="Main module" title="Module the offset is relative to" data-value="config_gengine_module"/>
+						<span class="settings-port"></span>
+					</div>
+					<div class="settings-row">
+						<span class="settings-label">WorldSignificanceManagers</span>
+						<input type="text" class="input mono" data-attr-placeholder="config_WorldSignificanceManagers_placeholder" data-value="config_world_significance_managers"/>
+						<input type="text" class="input mono" placeholder="Main module" title="Module the offset is relative to" data-value="config_world_significance_managers_module"/>
+						<span class="settings-port"></span>
+					</div>
+					<div class="settings-row">
+						<span class="settings-label">ProcessEvent</span>
+						<input type="text" class="input mono" data-attr-placeholder="config_ProcessEvent_placeholder" data-value="config_process_event"/>
+						<input type="text" class="input mono" placeholder="Main module" title="Module the offset is relative to" data-value="config_process_event_module"/>
+						<input type="text" class="input mono settings-port" placeholder="Index" title="UObject vtable index" data-value="config_process_event_index"/>
+					</div>
+					<div class="settings-row">
+						<span class="settings-label">DrawTransition</span>
+						<input type="text" class="input mono" data-attr-placeholder="config_DrawTransition_placeholder" data-value="config_draw_transition"/>
+						<input type="text" class="input mono" placeholder="Main module" title="Module the offset is relative to" data-value="config_draw_transition_module"/>
+						<input type="text" class="input mono settings-port" placeholder="Index" title="UGameViewportClient vtable index" data-value="config_draw_transition_index"/>
+					</div>
+					<div class="settings-row">
+						<span class="settings-label">Decryption</span>
+						<input type="text" class="input mono" placeholder="Optional Lua script, relative to Configs" data-value="config_decryption_script"/>
+						<button class="button" title="Open this script in the script editor" data-attrif-disabled="config_decryption_script == ''" data-event-click="engine_config('edit-decryption')"><span>Edit</span></button>
+					</div>
+					<div class="status-line" data-class-error="config_find_failed" data-if="config_find_status != ''"><span>{{config_find_status}}</span></div>
+				</div>
+
+				<div class="settings-section">
+					<h3><span>Layouts</span><span class="faint small">Auto-detection overrides the values below when it succeeds</span></h3>
+					<div class="settings-row">
+						<span class="settings-label">Auto-detect</span>
+						<label class="checkbox"><input type="checkbox" data-checked="config_detect_objects"/><span>Object array</span></label>
+						<label class="checkbox"><input type="checkbox" data-checked="config_detect_names"/><span>Name pool and FName flags</span></label>
+					</div>
+					<div class="settings-row">
+						<span class="settings-label">FName</span>
+						<label class="checkbox"><input type="checkbox" data-checked="config_case_preserving"/><span>Case preserving</span></label>
+						<label class="checkbox"><input type="checkbox" data-checked="config_outline_number"/><span>Outline number</span></label>
+					</div>
+				</div>
+
+				<div class="settings-section">
+					<h3><span>Member offsets</span></h3>
+					<p class="faint small">{{config_member_caption}} <code>[MemberOffsets]</code> in the config overrides any of them.</p>
+					<div class="mono-list" data-if="config_member_rows.size > 0">
+						<div class="mono-list-item member-row member-head"><span class="member-name">Member</span><span class="member-value">Offset</span></div>
+						<div class="mono-list-item member-row" data-for="row : config_member_rows"><span class="member-name">{{row.member}}</span><span class="member-value">{{row.game}}</span></div>
+					</div>
+				</div>
+
+				<div class="status-line error" data-if="config_error != ''"><span>{{config_error}}</span></div>
+			</div>
+			<div class="dialog-foot">
+				<button class="button" title="Search the game for GNames, GObjects, GWorld, WorldSignificanceManagers, ProcessEvent and DrawTransition" data-attrif-disabled="config_finding" data-event-click="engine_config('find')"><span class="icon">&#xf002;</span><span>Find offsets</span></button>
+				<span class="spacer"></span>
+				<button class="button" data-event-click="close_dialog"><span>Cancel</span></button>
+				<button class="button button-primary" data-event-click="engine_config('save')"><span class="icon">&#xf0c7;</span><span>Save</span></button>
+			</div>
+		</div>
+	</div>

@@ -1,0 +1,72 @@
+	<div class="layer" data-if="dialog == 'live-search'">
+		<div class="shade" data-event-click="close_dialog"></div>
+		<div class="dialog dialog-search dialog-tall">
+			<div class="dialog-head">
+				<h2>Find a path</h2>
+				<span class="faint">from {{inspector_name}} ({{inspector_class}})</span>
+				<button class="icon-button push-right" data-event-click="close_dialog"><span class="icon icon-15">&#xf00d;</span></button>
+			</div>
+			<div class="search-body">
+				<div class="pane-head">
+					<div class="search">
+						<span class="icon icon-13 search-icon">&#xf002;</span>
+						<input type="text" class="input" placeholder="Search classes and members" autofocus="" data-value="search_query"/>
+					</div>
+				</div>
+				<div class="search-split">
+					<div class="search-results">
+						<div class="empty-inline" data-if="search_query == ''">Search classes and members reachable from <span class="mono">{{inspector_class}}</span>.</div>
+						<div class="empty-inline" data-if="search_query != '' &amp;&amp; result_groups.size == 0">Nothing reachable from {{inspector_class}} matches.</div>
+
+						<div class="result-group" data-for="group : result_groups">
+							<button class="result-row result-head" data-class-selected="group.selected" data-event-click="live('pick_target', group.struct_name, '')">
+								<span class="offset">{{group.kind}}</span><span>{{group.struct_name}}</span>
+							</button>
+							<button class="result-row" data-for="member : group.members" data-class-selected="member.selected" data-event-click="live('pick_target', group.struct_name, member.name)">
+								<span class="offset">{{member.offset}}</span>
+								<span data-attr-class="'kind-dot kind-' + member.kind"></span>
+								<span class="result-name">{{member.name}}</span>
+								<span class="result-type mono faint">{{member.type}}</span>
+							</button>
+						</div>
+					</div>
+
+					<div class="search-paths">
+						<div class="empty-inline" data-if="!search_has_paths">Pick a class or member to see how to reach it from <span class="mono">{{inspector_name}}</span>.</div>
+						<div class="empty-inline" data-if="search_has_paths &amp;&amp; !path_search_running &amp;&amp; path_views.size == 0">No live path from {{inspector_class}} to {{search_target}} within 5 levels.</div>
+						<div class="empty-inline faint" data-if="search_has_paths &amp;&amp; search_status != ''">{{search_status}}</div>
+
+						<div class="paths" data-if="search_has_paths">
+							<div class="path" data-for="path, pathIndex : path_views">
+								<button class="path-head" data-event-click="live('toggle_path', pathIndex)">
+									<span class="icon icon-12" data-if="path.expanded">&#xf078;</span>
+									<span class="icon icon-12" data-if="!path.expanded">&#xf054;</span>
+									<span class="path-title">{{path.title}}</span>
+									<span class="tag push-right"><span>{{path.levels}}</span></span>
+									<span class="via mono">{{path.via}}</span>
+								</button>
+								<div data-if="path.expanded">
+									<div class="hop" data-for="hop, hopIndex : path.hops">
+										<span class="depth">{{hop.depth}}</span>
+										<span class="icon icon-12" data-if="hop.last">&#xf101;</span>
+										<span class="icon icon-12" data-if="!hop.last">&#xf078;</span>
+										<div class="hop-text">
+											<span class="hop-type"><span data-for="token : hop.tokens" data-attr-class="'token-' + token.style">{{token.text}}</span></span>
+											<span class="member">{{hop.member}}</span>
+											<span class="faint">{{hop.offset}}</span>
+										</div>
+										<button class="icon-button icon-button-small push-right" data-if="hop.inspectable" data-event-click="live('inspect_hop', pathIndex, hopIndex)">
+											<span class="icon icon-13">&#xf00e;</span>
+										</button>
+									</div>
+								</div>
+							</div>
+						</div>
+					</div>
+				</div>
+			</div>
+			<div class="dialog-foot">
+				<button class="button" data-event-click="close_dialog"><span>Close</span></button>
+			</div>
+		</div>
+	</div>

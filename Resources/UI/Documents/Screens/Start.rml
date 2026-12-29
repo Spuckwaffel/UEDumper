@@ -1,0 +1,120 @@
+		<div class="center-stage" data-if="screen == 'start'">
+			<div class="card">
+				<div class="card-head">
+					<div class="app-mark">
+						<div class="brand-mark"><span></span><span></span><span></span><span class="accent"></span></div>
+					</div>
+					<div>
+						<h1>New project</h1>
+						<div class="sub">{{dumper_version}} · {{engine_version}}</div>
+					</div>
+					<button class="icon-button push-right" data-event-click="menu_action('open_settings')">
+						<span class="icon icon-16">&#xf013;</span>
+					</button>
+				</div>
+
+				<div class="card-body">
+					<div class="step" data-class-done="project_created">
+						<span class="step-index">
+							<span data-if="!project_created">1</span>
+							<span class="icon icon-12 step-check" data-if="project_created">&#xf00c;</span>
+						</span>
+						<div class="step-body">
+							<div class="step-title">
+								<span>Project name</span>
+								<button class="button button-small push-right" title="Use another project name" data-if="project_created" data-event-click="change_project"><span>Change</span></button>
+							</div>
+							<div class="status-line ok" data-if="project_created">
+								<span class="icon icon-13">&#xf00c;</span><span>Created</span><span class="mono">{{project_folder}}</span>
+							</div>
+							<div class="field-row" data-if="!project_created">
+								<input type="text" class="input" placeholder="Fortnite 5.0.1" data-class-invalid="project_error != ''" data-value="project_input"/>
+								<button class="button" data-attrif-disabled="!can_create" data-event-click="create_project">
+									<span class="icon">&#xf07b;</span><span>Create</span>
+								</button>
+							</div>
+							<div class="status-line error" data-if="!project_created &amp;&amp; project_error != ''"><span>{{project_error}}</span></div>
+							<div class="status-line" data-if="!project_created &amp;&amp; project_error == ''"><span>Creates a folder for the project.</span></div>
+						</div>
+					</div>
+
+					<div class="step" data-class-done="process_found">
+						<span class="step-index">
+							<span data-if="!process_found">2</span>
+							<span class="icon icon-12 step-check" data-if="process_found">&#xf00c;</span>
+						</span>
+						<div class="step-body">
+							<div class="step-title">
+								<span>Running game</span>
+								<div class="segmented push-right" data-if="!process_found">
+									<button data-class-pressed="process_mode == 'name'" data-event-click="process_mode = 'name'; process_value = ''; process_error = ''"><span>Name</span></button>
+									<button data-class-pressed="process_mode == 'pid'" data-event-click="process_mode = 'pid'; process_value = ''; process_error = ''"><span>PID</span></button>
+								</div>
+								<button class="button button-small push-right" title="Detach and pick another process" data-if="process_found" data-event-click="change_process"><span>Change</span></button>
+							</div>
+							<div class="facts" data-if="process_found">
+								<div class="fact"><span class="fact-label">Process</span><span class="mono">{{process_name}}</span></div>
+								<div class="fact"><span class="fact-label">Process ID</span><span class="mono">{{process_id_text}}</span></div>
+								<div class="fact">
+									<span class="fact-label">Base address</span><span class="mono">{{base_address}}</span>
+									<button class="icon-button icon-button-small push-right" data-event-click="copy_text(base_address, 'Copied base address')">
+										<span class="icon icon-12">&#xf0c5;</span>
+									</button>
+								</div>
+							</div>
+							<div class="field-row" data-if="!process_found">
+								<input type="text" class="input" data-class-mono="process_mode == 'pid'" data-class-invalid="process_error != ''" data-attr-placeholder="process_placeholder" data-value="process_value"/>
+								<div class="segmented" data-if="process_mode == 'pid'">
+									<button data-class-pressed="process_hex" data-event-click="process_hex = true"><span>Hex</span></button>
+									<button data-class-pressed="!process_hex" data-event-click="process_hex = false"><span>Dec</span></button>
+								</div>
+								<button class="button" data-event-click="find_process">
+									<span class="icon">&#xf002;</span><span>Find</span>
+								</button>
+								<button class="button button-square" title="Pick from running processes" data-event-click="picker('open')">
+									<span class="icon">&#xf03a;</span>
+								</button>
+							</div>
+							<div class="status-line error" data-if="!process_found &amp;&amp; process_error != ''"><span>{{process_error}}</span></div>
+							<div class="status-line" data-if="!process_found &amp;&amp; process_error == ''"><span>The game has to be running.</span></div>
+						</div>
+					</div>
+
+					<div class="step" data-class-done="config_ready" data-if="process_found">
+						<span class="step-index">
+							<span data-if="!config_ready">3</span>
+							<span class="icon icon-12 step-check" data-if="config_ready">&#xf00c;</span>
+						</span>
+						<div class="step-body">
+							<div class="step-title">
+								<span>Engine config</span>
+								<button class="button button-small push-right" title="Download a config another user uploaded to Dumpspace" data-event-click="dumpspace('open')">
+									<span class="icon icon-13">&#xf0ed;</span><span>Dumpspace</span>
+								</button>
+								<button class="button button-small" data-event-click="menu_action('engine_config')">
+									<span class="icon icon-13">&#xf013;</span><span data-if="config_ready">Edit</span><span data-if="!config_ready">Set up</span>
+								</button>
+							</div>
+							<div class="facts" data-if="config_ready">
+								<div class="fact"><span class="fact-label">File</span><span class="mono">{{config_file}}</span></div>
+								<div class="fact"><span class="fact-label">Version</span><span class="mono">{{engine_version}}</span></div>
+								<div class="fact"><span class="fact-label">GObjects</span><span class="mono">{{config_gobjects_text}}</span></div>
+								<div class="fact"><span class="fact-label">GNames</span><span class="mono">{{config_gnames_text}}</span></div>
+							</div>
+							<div class="status-line" data-if="!config_ready &amp;&amp; !config_unreadable"><span>No config for this game yet. Press Dump game to find the engine version and offsets automatically, get a config from Dumpspace, or set it up yourself.</span></div>
+							<div class="status-line error" data-if="config_unreadable"><span>The config of this game can't be read. The log says why. Fix the file and pick the game again, or press Set up to replace it.</span></div>
+						</div>
+					</div>
+				</div>
+
+				<div class="card-foot">
+					<button class="button" data-event-click="menu_action('load_project')">
+						<span class="icon">&#xf15b;</span><span>Load project…</span>
+					</button>
+					<span class="spacer"></span>
+					<button class="button button-primary" data-attrif-disabled="!can_dump" data-event-click="start_dump">
+						<span class="icon">&#xf135;</span><span>Dump game</span>
+					</button>
+				</div>
+			</div>
+		</div>

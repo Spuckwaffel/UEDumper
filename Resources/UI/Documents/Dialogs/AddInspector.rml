@@ -1,0 +1,94 @@
+	<div class="layer" data-if="dialog == 'add-inspector'">
+		<div class="shade" data-event-click="close_dialog"></div>
+		<div class="dialog dialog-inspector" data-class-dialog-wide="add_tab == 'objects'">
+			<div class="dialog-head">
+				<h2>Add inspector</h2>
+				<button class="icon-button push-right" data-event-click="close_dialog"><span class="icon icon-15">&#xf00d;</span></button>
+			</div>
+			<div class="dialog-body">
+				<div class="dialog-tabs">
+					<button data-class-selected="add_tab == 'address'" data-event-click="live('inspector_tab', 'address')"><span>Address</span></button>
+					<button data-class-selected="add_tab == 'offset'" data-event-click="live('inspector_tab', 'offset')"><span>Offset</span></button>
+					<button data-class-selected="add_tab == 'objects'" data-event-click="live('inspector_tab', 'objects')"><span>Objects</span></button>
+				</div>
+
+				<div class="dialog-section" data-if="add_tab == 'address'">
+					<p>The address has to point to a UObject, otherwise the live editor can't read it.</p>
+					<div class="field">
+						<span class="field-label">Address</span>
+						<input type="text" class="input mono" placeholder="0x1F4C2A10040" autofocus="" data-value="add_address"/>
+					</div>
+					<div class="field">
+						<div class="field-label field-label-row"><span>Name</span><span class="faint">optional, defaults to the object name</span></div>
+						<input type="text" class="input" placeholder="World" data-value="add_name"/>
+					</div>
+					<div class="facts">
+						<div class="fact"><span class="fact-label wide">Object</span><span class="mono">{{address_object_class}}</span></div>
+					</div>
+				</div>
+
+				<div class="dialog-section" data-if="add_tab == 'offset' &amp;&amp; offset_options.size > 0">
+					<p>The offset has to lead to a pointer to a UObject. When the pointer changes, the inspector follows it. WorldSignificanceManagers holds a map of Worlds; the inspector follows the first World in it.</p>
+					<div class="field">
+						<div class="field-label field-label-row"><span>Offset</span><span class="faint">from the engine config</span></div>
+						<select class="select-block mono" data-value="add_offset_index">
+							<option data-for="option : offset_options" data-attr-value="option.value">{{option.name}}</option>
+						</select>
+					</div>
+					<div class="field">
+						<div class="field-label field-label-row"><span>Name</span><span class="faint">optional, defaults to the offset name</span></div>
+						<input type="text" class="input" placeholder="UWorld" autofocus="" data-value="add_display_name"/>
+					</div>
+					<div class="facts">
+						<div class="fact"><span class="fact-label wide">Offset leads to</span><span class="mono">{{offset_leads_to}}</span></div>
+						<div class="fact"><span class="fact-label wide">{{offset_points_label}}</span><span class="mono">{{offset_points_to}}</span></div>
+						<div class="fact"><span class="fact-label wide">Object</span><span class="mono">{{offset_object_class}}</span></div>
+					</div>
+				</div>
+
+				<div class="dialog-section" data-if="add_tab == 'objects'">
+					<p>The live objects in the object array by their full name, without default objects, classes, structs, functions, enums and packages. Use it for objects whose globals are encrypted or not found, such as the World.</p>
+					<div class="object-tools">
+						<div class="search picker-search">
+							<span class="icon icon-13 search-icon">&#xf002;</span>
+							<input type="text" class="input" placeholder="Filter by full name, such as World PersistentLevel" autofocus="" data-value="object_filter"/>
+						</div>
+						<input type="text" class="input object-class-filter" placeholder="IsA, such as Actor" data-value="object_class_filter"/>
+						<button class="button" data-event-click="live('reload_objects')">
+							<span class="icon icon-13">&#xf021;</span><span>Reload</span>
+						</button>
+					</div>
+					<div id="object-list" class="object-list">
+						<div class="virtual-spacer" data-style-height="object_top"></div>
+						<div class="table-row object-row" data-for="object : object_rows" data-class-selected="object.selected" data-event-click="live('pick_object', object.index)" data-event-dblclick="live('add_object', object.index)">
+							<span class="cell col-object-name">{{object.name}}</span>
+							<span class="cell col-object-address mono faint">{{object.address}}</span>
+						</div>
+						<div class="virtual-spacer" data-style-height="object_bottom"></div>
+					</div>
+					<p class="faint small">{{object_status}}</p>
+					<div class="field">
+						<div class="field-label field-label-row"><span>Name</span><span class="faint">optional, defaults to the object name</span></div>
+						<input type="text" class="input" placeholder="World" data-value="add_name"/>
+					</div>
+					<div class="facts">
+						<div class="fact"><span class="fact-label wide">Object</span><span class="mono">{{picked_object_class}}</span></div>
+					</div>
+				</div>
+
+				<div class="callout callout-error" data-if="add_tab == 'offset' &amp;&amp; offset_options.size == 0">
+					<span class="icon icon-16">&#xf071;</span>
+					<div class="callout-body">
+						<h2>No offsets</h2>
+						<p>The engine config doesn't have any offsets yet.</p>
+					</div>
+				</div>
+
+				<div class="status-line error" data-if="add_error != ''"><span>{{add_error}}</span></div>
+			</div>
+			<div class="dialog-foot">
+				<button class="button" data-event-click="close_dialog"><span>Cancel</span></button>
+				<button class="button button-primary" data-attrif-disabled="!can_add_inspector" data-event-click="live('confirm_inspector')"><span>Add</span></button>
+			</div>
+		</div>
+	</div>

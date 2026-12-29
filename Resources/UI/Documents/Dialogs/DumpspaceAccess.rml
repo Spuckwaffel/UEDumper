@@ -1,0 +1,31 @@
+	<div class="layer" data-if="dialog == 'dumpspace-access'">
+		<div class="shade" data-event-click="close_dialog"></div>
+		<div class="dialog dialog-small">
+			<div class="dialog-head">
+				<h2>{{dsa_asks_uploads ? 'Turn on Dumpspace uploads?' : 'Turn on config downloads?'}}</h2>
+				<button class="icon-button push-right" data-event-click="close_dialog"><span class="icon icon-15">&#xf00d;</span></button>
+			</div>
+			<div class="dialog-body">
+				<div class="callout" data-if="dsa_asks_uploads">
+					<span class="icon icon-16">&#xf071;</span>
+					<div class="callout-body">
+						<h2>Uploads are public</h2>
+						<p>What you upload is published on Dumpspace and GitHub under the name you enter. You can't take it back from UEDumper.</p>
+						<p class="access-note">UEDumper gets the game list from GitHub. The files go to the upload service at voidie-dumpspace.workers.dev, which sees your IP address. No files are sent before you press Upload.</p>
+					</div>
+				</div>
+				<div class="callout" data-if="!dsa_asks_uploads">
+					<span class="icon icon-16">&#xf071;</span>
+					<div class="callout-body">
+						<h2>Configs come from other users</h2>
+						<p>UEDumper doesn't check them. Some include a decryption script, which UEDumper runs and which can read and write the game's memory. Look at the preview, and only use configs from people you trust.</p>
+						<p class="access-note">UEDumper connects to GitHub (raw.githubusercontent.com) for the list and the files.</p>
+					</div>
+				</div>
+			</div>
+			<div class="dialog-foot">
+				<button class="button" data-event-click="close_dialog"><span>Cancel</span></button>
+				<button class="button button-primary" data-event-click="dumpspace_access('confirm')"><span>Turn on</span></button>
+			</div>
+		</div>
+	</div>

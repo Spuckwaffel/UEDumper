@@ -1,0 +1,83 @@
+		<div class="center-stage" data-if="screen == 'dumping' || screen == 'failed'">
+			<div class="card" data-if="screen == 'dumping'">
+				<div class="card-head">
+					<div class="app-mark"><div class="spinner"></div></div>
+					<div>
+						<h1>Dumping {{project_name}}</h1>
+						<div class="sub mono">{{process_name}} · PID {{process_id_text}}</div>
+					</div>
+					<span class="mono faint push-right">{{dump_elapsed}}</span>
+				</div>
+				<div class="card-body">
+					<div class="stages">
+						<div class="stage" data-for="stage : dump_stages" data-class-done="stage.state == 'done'" data-class-active="stage.state == 'active'" data-class-failed="stage.state == 'failed'" data-class-pending="stage.state == 'pending'">
+							<div class="stage-row">
+								<span class="stage-icon"><span class="icon icon-10" data-if="stage.state == 'done'">&#xf00c;</span></span>
+								<span class="stage-label">{{stage.label}}</span>
+								<span class="counter">{{stage.counter}}</span>
+							</div>
+							<div class="progress" data-if="stage.state == 'active'"><div class="progress-fill" data-class-progress-busy="stage.busy" data-style-width="stage.width"></div></div>
+							<div class="steps" data-if="stage.state == 'active' &amp;&amp; dump_steps.size > 0">
+								<div class="step-row" data-for="step : dump_steps" data-class-done="step.done">
+									<span class="step-text">{{step.text}}</span>
+									<span class="counter">{{step.time}}</span>
+								</div>
+							</div>
+						</div>
+					</div>
+					<div class="last-log">{{last_message_text}}</div>
+				</div>
+				<div class="card-foot">
+					<span class="spacer"></span>
+					<button class="button" data-attrif-disabled="dump_cancelling" data-event-click="dump_cancel"><span>{{dump_cancelling ? 'Cancelling…' : 'Cancel'}}</span></button>
+				</div>
+			</div>
+
+			<div class="card" data-if="screen == 'failed'" data-class-card-wide="dump_paused">
+				<div class="card-head">
+					<div class="app-mark"><span class="icon icon-18 error-icon">&#xf071;</span></div>
+					<div>
+						<h1>{{dump_paused ? 'Dump paused' : 'Dump failed'}}</h1>
+						<div class="sub">{{project_name}} · stopped at “{{dump_failed_stage}}”</div>
+					</div>
+				</div>
+				<div class="card-body">
+					<p class="muted" data-if="!dump_paused">The dump stopped. Check the engine config and the log, then try again.</p>
+					<p class="muted" data-if="dump_paused">The game stays attached and everything found so far is kept. Fix the cause and continue, or press Copy prompt and paste it into an AI agent.</p>
+					<div class="error-box">{{dump_error}}</div>
+					<div class="problem-box" data-if="dump_problem != ''">{{dump_problem}}</div>
+					<p class="muted" data-if="dump_paused">MCP server: <span data-class-error-text="mcp_error != ''">{{mcp_status}}</span></p>
+					<div class="stages" data-if="!dump_paused">
+						<div class="stage" data-for="stage : dump_stages" data-class-done="stage.state == 'done'" data-class-failed="stage.state == 'failed'" data-class-pending="stage.state == 'pending'">
+							<div class="stage-row">
+								<span class="stage-icon">
+									<span class="icon icon-10" data-if="stage.state == 'done'">&#xf00c;</span>
+									<span class="icon icon-16 error-icon" data-if="stage.state == 'failed'">&#xf057;</span>
+								</span>
+								<span class="stage-label">{{stage.label}}</span>
+								<span class="counter">{{stage.counter}}</span>
+							</div>
+						</div>
+					</div>
+				</div>
+				<div class="card-foot">
+					<button class="button" data-event-click="menu_action('export_log')">
+						<span class="icon">&#xf15b;</span><span>Export log</span>
+					</button>
+					<button class="button" data-if="!dump_paused" data-event-click="copy_text(dump_error, 'Copied error')">
+						<span class="icon">&#xf0c5;</span><span>Copy error</span>
+					</button>
+					<button class="button" data-if="dump_paused" data-event-click="dump_copy_report">
+						<span class="icon">&#xf0c5;</span><span>Copy report</span>
+					</button>
+					<button class="button" title="Copy instructions for an AI agent, with the MCP server's address and everything known about the problem" data-if="dump_paused" data-event-click="dump_copy_prompt">
+						<span class="icon">&#xf0c5;</span><span>Copy prompt</span>
+					</button>
+					<span class="spacer"></span>
+					<button class="button" data-event-click="dump_back"><span class="icon">&#xf060;</span><span>Back</span></button>
+					<button class="button" data-if="dump_paused" data-event-click="menu_action('engine_config')"><span>Engine config</span></button>
+					<button class="button" data-if="dump_can_ignore" data-event-click="dump_continue('ignore')"><span>Continue anyway</span></button>
+					<button class="button button-primary" data-if="dump_paused" data-event-click="dump_continue('retry')"><span>Continue</span></button>
+				</div>
+			</div>
+		</div>

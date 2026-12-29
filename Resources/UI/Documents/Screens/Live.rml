@@ -1,0 +1,152 @@
+		<div class="split" data-if="screen == 'live'">
+			<div class="sidebar">
+				<div class="pane-head">
+					<div class="pane-title"><span>Inspectors</span><span class="count">{{inspector_count}}</span></div>
+					<div class="pane-actions">
+						<button class="button button-small" data-event-click="live('add_inspector')">
+							<span class="icon icon-13">&#x2b;</span><span>Add</span>
+						</button>
+						<button class="button button-small" data-attrif-disabled="inspector_count == 0" data-event-click="live('open_search')">
+							<span class="icon icon-13">&#xf4d7;</span><span>Find path</span>
+						</button>
+					</div>
+				</div>
+				<div class="list list-padded">
+					<div class="row tall" data-for="inspector, inspectorIndex : inspectors" data-class-selected="inspector.selected" data-event-click="live('select_inspector', inspectorIndex)">
+						<div class="inspector-meta">
+							<span class="label">{{inspector.name}}</span>
+							<span class="sub">{{inspector.sub}}</span>
+						</div>
+						<button class="icon-button icon-button-small push-right" data-event-click="live('remove_inspector', inspectorIndex)">
+							<span class="icon icon-12">&#xf00d;</span>
+						</button>
+					</div>
+					<div class="list-empty" data-if="inspector_count == 0">No inspectors yet.</div>
+				</div>
+			</div>
+
+			<div class="editor">
+				<div class="viewer" data-if="!has_inspector">
+					<div class="empty-state">
+						<div class="app-mark app-mark-large">
+							<div class="brand-mark"><span></span><span></span><span></span><span class="accent"></span></div>
+						</div>
+						<h2>Nothing to inspect yet</h2>
+						<p>Add an inspector for a UObject address, or for an offset from the engine config that leads to a UObject pointer.</p>
+						<button class="button" data-event-click="live('add_inspector')">
+							<span class="icon icon-13">&#x2b;</span><span>Add inspector</span>
+						</button>
+					</div>
+				</div>
+
+				<div class="inspector-head" data-if="has_inspector">
+					<div class="entry-kind"><span>inspector · {{inspector_kind}}</span></div>
+					<div class="entry-title">
+						<h1>{{inspector_name}}</h1>
+						<span class="tag"><span>{{inspector_class}}</span></span>
+						<button class="link" data-event-click="live('open_in_sdk')"><span>Open in SDK editor</span></button>
+					</div>
+					<div class="entry-meta">
+						<div class="meta-item" data-if="inspector_origin != ''"><span class="faint">from</span><span class="mono">{{inspector_origin}}</span></div>
+						<div class="meta-item">
+							<span class="faint">address</span><span class="mono">{{inspector_address}}</span>
+							<button class="icon-button icon-button-small" data-event-click="copy_text(inspector_address, 'Copied address')">
+								<span class="icon icon-12">&#xf0c5;</span>
+							</button>
+						</div>
+						<span class="faint">Values refresh every 0.5 s. Edits are written to the game straight away.</span>
+					</div>
+				</div>
+
+				<div class="table-head live-head" data-if="has_inspector">
+					<span class="cell col-offset">Offset</span>
+					<span id="live-head-type" class="cell col-type" data-style-flex="type_column_flex">Type</span>
+					<div id="live-resize-type" class="column-resize"></div>
+					<span id="live-head-name" class="cell col-name" data-style-flex="name_column_flex">Name</span>
+					<div id="live-resize-name" class="column-resize"></div>
+					<span class="cell col-value">Value</span>
+				</div>
+
+				<div id="live-viewer" class="viewer" data-if="has_inspector">
+					<div class="virtual-spacer" data-style-height="live_top"></div>
+					<div data-for="row : live_rows">
+						<div class="live-row super-row" data-if="row.type == 'super'">
+							<span class="cell col-offset"></span>
+							<div class="cell tree-cell">
+								<div class="indent" data-style-width="row.indent"></div>
+								<button class="twisty" data-class-expanded="row.expanded" data-event-click="live('toggle', row.key)">
+									<span class="icon icon-12">&#xf054;</span>
+								</button>
+								<span class="token-link">{{row.label}}</span>
+								<span class="faint">{{row.summary}}</span>
+							</div>
+						</div>
+
+						<div class="live-row" data-if="row.type == 'message'">
+							<span class="cell col-offset"></span>
+							<div class="cell tree-cell">
+								<div class="indent" data-style-width="row.indent"></div>
+								<span class="error-text">{{row.label}}</span>
+							</div>
+						</div>
+
+						<div class="live-row" data-if="row.type == 'more'">
+							<span class="cell col-offset"></span>
+							<div class="cell tree-cell">
+								<div class="indent" data-style-width="row.indent"></div>
+								<span class="twisty-spacer"></span>
+								<button class="link" data-event-click="live('toggle', row.key)"><span>{{row.label}}</span></button>
+							</div>
+						</div>
+
+						<div class="live-row" data-if="row.type == 'member'">
+							<span class="cell col-offset mono faint">{{row.offset}}</span>
+							<div class="cell col-type tree-cell mono" data-style-flex="type_column_flex">
+								<div class="indent" data-style-width="row.indent"></div>
+								<button class="twisty" data-if="row.has_twisty" data-class-expanded="row.expanded" data-event-click="live('toggle', row.key)">
+									<span class="icon icon-12">&#xf054;</span>
+								</button>
+								<span class="twisty-spacer" data-if="!row.has_twisty"></span>
+								<div class="type-tokens">
+									<span data-for="token : row.tokens" data-attr-class="'token-' + token.style">{{token.text}}</span>
+								</div>
+								<span class="faint" data-if="row.bit_suffix != ''">{{row.bit_suffix}}</span>
+							</div>
+							<span class="cell col-name" data-class-faint="row.name_faint" data-style-flex="name_column_flex">{{row.name}}</span>
+							<div class="cell col-value value-cell">
+								<span class="pointer-value" data-if="row.value_kind == 'address' || row.value_kind == 'pointer'">{{row.value}}</span>
+								<input type="text" class="value-input container-filter" data-if="row.filterable" placeholder="Filter elements" data-attr-value="row.filter" data-event-change="live('filter_container', row.key, ev.value)"/>
+								<button class="icon-button icon-button-small" data-if="row.value_kind == 'address'" data-event-click="copy_text(row.value, 'Copied address')">
+									<span class="icon icon-11">&#xf0c5;</span>
+								</button>
+								<span class="faint" data-if="row.detail != ''">{{row.detail}}</span>
+								<span class="mono faint" data-if="row.real_class != ''">{{row.real_class}}</span>
+								<span class="pointer-value null" data-if="row.value_kind == 'null'">{{row.value}}</span>
+								<span class="error-text" data-if="row.value_kind == 'error'">{{row.value}}</span>
+								<span class="faint" data-if="row.value_kind == 'faint'">{{row.value}}</span>
+								<span class="mono token-st" data-if="row.value_kind == 'string'">{{row.value}}</span>
+								<input type="text" class="value-input" data-if="row.value_kind == 'number'" data-attr-value="row.value" data-event-focus="live('editing', true)" data-event-blur="live('editing', false)" data-event-change="live('set_value', row.key, ev.value, ev.linebreak)"/>
+								<label class="checkbox" data-if="row.value_kind == 'bool'">
+									<input type="checkbox" data-attrif-checked="row.value == 'true'" data-event-change="live('set_bool', row.key, ev.value)"/>
+									<span class="mono faint">{{row.value}}</span>
+								</label>
+								<select class="select-small" data-if="row.value_kind == 'enum'" data-style-width="row.select_width" data-event-change="live('set_enum', row.key, ev.value)">
+									<option data-for="option : row.options" data-attr-value="option.value" data-attrif-selected="option.value == row.value">{{option.name}}</option>
+								</select>
+								<div class="vector" data-if="row.value_kind == 'vector'">
+									<div class="vector-field" data-for="field : row.fields">
+										<span>{{field.label}}</span>
+										<input type="text" class="value-input" data-attr-value="field.value" data-event-focus="live('editing', true)" data-event-blur="live('editing', false)" data-event-change="live('set_value', field.key, ev.value, ev.linebreak)"/>
+									</div>
+								</div>
+								<div class="color-trigger" data-if="row.value_kind == 'color'">
+									<span class="color-chip"><span class="color-fill" data-style-background-color="row.color"></span></span>
+									<span class="color-text">{{row.value}}</span>
+								</div>
+							</div>
+						</div>
+					</div>
+					<div class="virtual-spacer" data-style-height="live_bottom"></div>
+				</div>
+			</div>
+		</div>

@@ -1,0 +1,142 @@
+name: Build
+
+on:
+  push:
+    branches: [main, master]
+    paths-ignore: ["**.md", "Docs/**"]
+  pull_request:
+  workflow_dispatch:
+  workflow_call:
+    inputs:
+      version:
+        type: string
+        required: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: build-${{ inputs.version || github.ref }}
+  cancel-in-progress: ${{ !inputs.version }}
+
+env:
+  VERSION: ${{ inputs.version || format('build-{0}', github.run_number) }}
+  CMAKE_C_COMPILER_LAUNCHER: ccache
+  CMAKE_CXX_COMPILER_LAUNCHER: ccache
+  CCACHE_DIR: ${{ github.workspace }}/.ccache
+  CCACHE_COMPILERCHECK: content
+  CCACHE_MAXSIZE: 500M
+
+jobs:
+  linux:
+    name: Linux
+    if: github.repository_owner != 'Dumpspace-Remakes' || inputs.version
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Install the build tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            ccache cmake ninja-build g++-14 pkg-config \
+            libcurl4-openssl-dev libdbus-1-dev libdecor-0-dev libdrm-dev libegl-dev libgbm-dev libgl-dev libudev-dev \
+            libwayland-dev libx11-dev libxcursor-dev libxext-dev libxfixes-dev libxi-dev libxkbcommon-dev libxrandr-dev \
+            libxss-dev libxtst-dev wayland-protocols
+
+      - name: Restore the compiler cache
+        uses: actions/cache@v6
+        with:
+          path: .ccache
+          key: ccache-linux-${{ github.sha }}
+          restore-keys: ccache-linux-
+
+      - name: Build
+        env:
+          CC: gcc-14
+          CXX: g++-14
+          LDFLAGS: -static-libstdc++ -static-libgcc
+        run: ./build.sh release --fetch-deps
+
+      - name: Show how much the cache was used
+        run: ccache --show-stats
+
+      - name: Pack
+        run: |
+          folder="UEDumper-$VERSION-linux-x64"
+          mkdir -p "Packages/$folder"
+
+          cp Output/Linux/Release/UEDumper Output/Linux/Release/UEDumperCLI "Packages/$folder"
+          cp -r README.md LICENSE Docs Examples "Packages/$folder"
+
+          tar -C Packages -czf "Packages/$folder.tar.gz" "$folder"
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: linux
+          path: Packages/*.tar.gz
+          if-no-files-found: error
+          retention-days: 14
+          compression-level: 0
+
+  windows:
+    name: Windows
+    if: github.repository_owner != 'Dumpspace-Remakes' || inputs.version
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Install the build tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends ccache cmake ninja-build g++-mingw-w64-x86-64-posix zip
+
+      - name: Restore the compiler cache
+        uses: actions/cache@v6
+        with:
+          path: .ccache
+          key: ccache-windows-${{ github.sha }}
+          restore-keys: ccache-windows-
+
+      - name: Build
+        run: ./build.sh release --windows
+
+      - name: Build the memhv provider
+        run: |
+          cmake -S Examples/MemoryProvider/Cpp -B Output/Cache/providers -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_TOOLCHAIN_FILE="$PWD/CMake/Toolchains/MinGW-x86_64.cmake"
+          cmake --build Output/Cache/providers --target MemhvProvider
+
+      - name: Show how much the cache was used
+        run: ccache --show-stats
+
+      - name: Pack
+        run: |
+          folder="UEDumper-$VERSION-windows-x64"
+          dmaFolder="UEDumper-DMA-Provider-$VERSION-windows-x64"
+          memhvFolder="MemhvProvider-$VERSION-windows-x64"
+          mkdir -p "Packages/$folder" "Packages/$dmaFolder" "Packages/$memhvFolder"
+
+          cp Output/Windows/Release/UEDumper.exe Output/Windows/Release/UEDumperCLI.exe "Packages/$folder"
+          cp -r README.md LICENSE Docs Examples "Packages/$folder"
+
+          cp Providers/DMA/UEDumper-DMA-Provider.exe Providers/DMA/README.md "Packages/$dmaFolder"
+          x86_64-w64-mingw32-strip -o "Packages/$memhvFolder/MemhvProvider.exe" Output/Cache/providers/MemhvProvider.exe
+          cp Providers/Memhv/README.md LICENSE "Packages/$memhvFolder"
+
+          cd Packages
+          for package in "$folder" "$dmaFolder" "$memhvFolder"; do
+            zip -qr "$package.zip" "$package"
+          done
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: windows
+          path: Packages/*.zip
+          if-no-files-found: error
+          retention-days: 14
+          compression-level: 0

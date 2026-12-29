@@ -1,0 +1,36 @@
+BasedOnStyle: Microsoft
+Standard: Latest
+UseTab: ForContinuationAndIndentation
+TabWidth: 4
+IndentWidth: 4
+ContinuationIndentWidth: 4
+BreakBeforeBraces: Allman
+PointerAlignment: Left
+ReferenceAlignment: Pointer
+NamespaceIndentation: All
+AccessModifierOffset: -4
+IndentCaseLabels: false
+IndentPPDirectives: None
+AlignConsecutiveMacros: Consecutive
+AlignTrailingComments: false
+Cpp11BracedListStyle: false
+FixNamespaceComments: false
+ReflowComments: false
+SortIncludes: Never
+MaxEmptyLinesToKeep: 1
+KeepEmptyLines:
+  AtStartOfBlock: false
+  AtStartOfFile: false
+InsertNewlineAtEOF: true
+LineEnding: LF
+ColumnLimit: 240
+LambdaBodyIndentation: OuterScope
+AlignAfterOpenBracket: DontAlign
+AllowShortIfStatementsOnASingleLine: Never
+AllowShortLoopsOnASingleLine: false
+AllowShortBlocksOnASingleLine: Never
+AllowShortCaseLabelsOnASingleLine: true
+AllowShortFunctionsOnASingleLine: Inline
+AllowShortLambdasOnASingleLine: All
+BreakTemplateDeclarations: Yes
+BreakStringLiterals: false

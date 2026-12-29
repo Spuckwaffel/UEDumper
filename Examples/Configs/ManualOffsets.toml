@@ -1,0 +1,23 @@
+[Engine]
+Version = "4.27"
+CasePreservingName = false
+
+[Offsets.GNames]
+Rva = 0x4ACC140
+
+[Offsets.GObjects]
+Signature = "48 8B 05 ? ? ? ? 48 8B 0C C8 48 8D 04 D1"
+Resolve = "relative"
+DisplacementOffset = 3
+InstructionSize = 7
+
+[Offsets.GWorld]
+Signature = "48 8B 1D ? ? ? ? 48 85 DB 74 ? 41 B0 01"
+Resolve = "relative"
+DisplacementOffset = 3
+InstructionSize = 7
+
+[MemberOffsets]
+"UStruct.SuperStruct" = 0x40
+"UStruct.ChildProperties" = 0x50
+"FProperty.Offset_Internal" = 0x4C

@@ -1,0 +1,13 @@
+	<div class="layer" data-if="dialog == 'processing'">
+		<div class="shade"></div>
+		<div class="dialog">
+			<div class="dialog-head">
+				<div class="spinner"></div>
+				<h2>{{processing_title}}</h2>
+			</div>
+			<div class="dialog-body">
+				<div class="progress"><div class="progress-fill" data-class-progress-busy="processing_width == '0%'" data-style-width="processing_width"></div></div>
+				<div class="last-log">{{last_message_text}}</div>
+			</div>
+		</div>
+	</div>

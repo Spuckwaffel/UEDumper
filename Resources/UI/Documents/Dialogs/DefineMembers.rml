@@ -1,0 +1,89 @@
+	<div class="layer" data-if="dialog == 'edit-member'">
+		<div class="shade" data-event-click="close_dialog"></div>
+		<div class="dialog dialog-wide">
+			<div class="dialog-head">
+				<h2>Define members</h2>
+				<span class="faint mono">{{edit_title}}</span>
+				<button class="icon-button push-right" data-event-click="close_dialog"><span class="icon icon-15">&#xf00d;</span></button>
+			</div>
+			<div class="dialog-body">
+				<div class="callout callout-neutral">
+					<span class="icon icon-15">&#xf303;</span>
+					<div class="callout-body">
+						<p>Replace these unknown bytes with real members. Editing <code>StructDefinitions.txt</code> is the better fix, and it shows what goes in each column.</p>
+						<ul>
+							<li><span class="bullet">•</span>Don't add padding: unknown bytes are filled in automatically.</li>
+							<li><span class="bullet">•</span>Offset and size are hexadecimal. Leave subtype columns empty if you don't use them.</li>
+						</ul>
+					</div>
+				</div>
+
+				<div class="field-row">
+					<button class="button button-small" data-event-click="editor('add_override_row')">
+						<span class="icon icon-13">&#x2b;</span><span>Add member</span>
+					</button>
+					<label class="checkbox"><input type="checkbox" data-checked="use_subtypes"/><span>Use subtypes</span></label>
+					<label class="checkbox" data-if="use_subtypes"><input type="checkbox" data-checked="use_two_subtypes"/><span>Use 2 subtypes</span></label>
+				</div>
+
+				<div class="override-grid">
+					<div class="override-empty" data-if="override_rows.size == 0">No members yet. Add one to start.</div>
+
+					<div class="override-table" data-if="override_rows.size > 0">
+						<div class="override-row override-groups">
+							<span class="cell group" style="width: 362dp;">Type</span>
+							<span class="cell group group-start" style="width: 412dp;" data-if="use_subtypes">Subtype 1</span>
+							<span class="cell group group-start" style="width: 412dp;" data-if="use_subtypes &amp;&amp; use_two_subtypes">Subtype 2</span>
+							<span class="cell group group-start" style="width: 372dp;">Member</span>
+						</div>
+						<div class="override-row override-head">
+							<span class="cell cell-check">Clickable</span>
+							<span class="cell cell-wide">Property type</span>
+							<span class="cell cell-wide">Property name</span>
+							<span class="cell cell-has group-start" data-if="use_subtypes">Has</span>
+							<span class="cell cell-check" data-if="use_subtypes">Clickable</span>
+							<span class="cell cell-wide" data-if="use_subtypes">Property type</span>
+							<span class="cell cell-wide" data-if="use_subtypes">Property name</span>
+							<span class="cell cell-has group-start" data-if="use_subtypes &amp;&amp; use_two_subtypes">Has</span>
+							<span class="cell cell-check" data-if="use_subtypes &amp;&amp; use_two_subtypes">Clickable</span>
+							<span class="cell cell-wide" data-if="use_subtypes &amp;&amp; use_two_subtypes">Property type</span>
+							<span class="cell cell-wide" data-if="use_subtypes &amp;&amp; use_two_subtypes">Property name</span>
+							<span class="cell cell-wide group-start">Name</span>
+							<span class="cell cell-short">Bit</span>
+							<span class="cell cell-short">Offset</span>
+							<span class="cell cell-short">Size</span>
+							<span class="cell cell-remove"></span>
+						</div>
+						<div class="override-row" data-for="row, rowIndex : override_rows">
+							<div class="cell cell-check"><input type="checkbox" data-checked="row.clickable"/></div>
+							<div class="cell cell-wide"><input type="text" class="input mono" placeholder="ObjectProperty" data-value="row.property_type"/></div>
+							<div class="cell cell-wide"><input type="text" class="input mono" placeholder="UObject" data-value="row.property_name"/></div>
+
+							<div class="cell cell-has group-start" data-if="use_subtypes"><input type="checkbox" data-checked="row.first.has"/></div>
+							<div class="cell cell-check" data-if="use_subtypes"><input type="checkbox" data-attrif-disabled="!row.first.has" data-checked="row.first.clickable"/></div>
+							<div class="cell cell-wide" data-if="use_subtypes"><input type="text" class="input mono" placeholder="ObjectProperty" data-attrif-disabled="!row.first.has" data-value="row.first.property_type"/></div>
+							<div class="cell cell-wide" data-if="use_subtypes"><input type="text" class="input mono" placeholder="UClass" data-attrif-disabled="!row.first.has" data-value="row.first.property_name"/></div>
+
+							<div class="cell cell-has group-start" data-if="use_subtypes &amp;&amp; use_two_subtypes"><input type="checkbox" data-attrif-disabled="!row.first.has" data-checked="row.second.has"/></div>
+							<div class="cell cell-check" data-if="use_subtypes &amp;&amp; use_two_subtypes"><input type="checkbox" data-attrif-disabled="!row.second.has || !row.first.has" data-checked="row.second.clickable"/></div>
+							<div class="cell cell-wide" data-if="use_subtypes &amp;&amp; use_two_subtypes"><input type="text" class="input mono" placeholder="NameProperty" data-attrif-disabled="!row.second.has || !row.first.has" data-value="row.second.property_type"/></div>
+							<div class="cell cell-wide" data-if="use_subtypes &amp;&amp; use_two_subtypes"><input type="text" class="input mono" placeholder="FName" data-attrif-disabled="!row.second.has || !row.first.has" data-value="row.second.property_name"/></div>
+
+							<div class="cell cell-wide group-start"><input type="text" class="input mono" placeholder="CoolName" data-value="row.name"/></div>
+							<div class="cell cell-short"><input type="text" class="input mono" placeholder="0" data-value="row.bit"/></div>
+							<div class="cell cell-short"><input type="text" class="input mono" placeholder="0" data-value="row.offset"/></div>
+							<div class="cell cell-short"><input type="text" class="input mono" placeholder="0" data-value="row.size"/></div>
+							<div class="cell cell-remove">
+								<button class="icon-button icon-button-small" data-event-click="editor('remove_override_row', rowIndex)"><span class="icon icon-12">&#xf00d;</span></button>
+							</div>
+						</div>
+					</div>
+				</div>
+			</div>
+			<div class="dialog-foot">
+				<span class="status-line error push-left" data-if="edit_error != ''"><span>{{edit_error}}</span></span>
+				<button class="button" data-event-click="close_dialog"><span>Cancel</span></button>
+				<button class="button button-primary" data-event-click="editor('apply_override')"><span>Apply changes</span></button>
+			</div>
+		</div>
+	</div>

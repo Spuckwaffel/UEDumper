@@ -1,0 +1,32 @@
+	<div class="dock" data-style-height="dock_collapsed ? '32dp' : dock_height">
+		<div id="dock-resize" class="dock-resize" data-if="!dock_collapsed"></div>
+		<div class="dock-head">
+			<button class="icon-button icon-button-small" data-event-click="dock_collapsed = !dock_collapsed">
+				<span class="icon icon-13" data-if="dock_collapsed">&#xf054;</span>
+				<span class="icon icon-13" data-if="!dock_collapsed">&#xf078;</span>
+			</button>
+			<span class="title">Log <span class="count">{{log_count}}</span></span>
+			<span class="last" data-if="dock_collapsed" data-class-warning="last_level == 'warning'" data-class-error="last_level == 'error'">{{last_message}}</span>
+			<div class="dock-tools" data-if="!dock_collapsed">
+				<div class="segmented">
+					<button data-class-pressed="log_show_all" data-event-click="set_log_level(true)"><span>All</span></button>
+					<button data-class-pressed="!log_show_all" data-event-click="set_log_level(false)"><span>Info+</span></button>
+				</div>
+				<label class="checkbox"><input type="checkbox" data-checked="auto_scroll"/><span>Auto-scroll</span></label>
+				<button class="button button-small" data-attrif-disabled="log_count == 0" tip="Copy the selected lines, or everything when nothing is selected (Ctrl+C)" data-event-click="log_select('copy')"><span>Copy</span></button>
+				<button class="icon-button icon-button-small" data-event-click="export_log">
+					<span class="icon icon-13">&#xf019;</span>
+				</button>
+			</div>
+		</div>
+		<div id="log" class="log" data-if="!dock_collapsed" data-event-mouseup="log_select('release')">
+			<div class="virtual-spacer" data-style-height="log_top"></div>
+			<div class="log-line" data-for="entry : log_entries" data-class-warning="entry.level == 'warning'" data-class-error="entry.level == 'error'" data-class-debug="entry.level == 'debug'" data-class-selected="entry.selected" data-event-mousedown="log_select('press', entry.row)" data-event-mousemove="log_select('drag', entry.row)">
+				<span class="index">{{entry.index}}</span>
+				<span class="time">{{entry.time}}</span>
+				<span class="origin">{{entry.origin}}</span>
+				<span class="message">{{entry.message}}</span>
+			</div>
+			<div class="virtual-spacer" data-style-height="log_bottom"></div>
+		</div>
+	</div>

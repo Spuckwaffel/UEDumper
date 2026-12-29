@@ -1,0 +1,113 @@
+#app {
+	--bg: #0b0b0c;
+	--panel: #0f0f11;
+	--raised: #161618;
+	--overlay: #1a1a1d;
+	--hover: #ffffff09;
+	--active: #ffffff11;
+	--line: #ffffff12;
+	--line-strong: #ffffff1f;
+	--line-hover: #ffffff2e;
+	--row-line: #ffffff09;
+
+	--fg: #ededef;
+	--fg-2: #a1a1a9;
+	--fg-3: #6c6c74;
+
+	--accent: #5b8def;
+	--accent-soft: #5b8def24;
+	--focus: #5b8def99;
+
+	--syn-keyword: #c3a6e8;
+	--syn-type: #8eb4e8;
+	--syn-number: #d8b97c;
+	--syn-comment: #6c6c74;
+	--syn-string: #d69d85;
+	--syn-function: #dcdcaa;
+
+	--kind-pointer: #8eb4e8;
+	--kind-struct: #7cc4b0;
+	--kind-container: #d8b97c;
+	--kind-bitfield: #c3a6e8;
+	--kind-enum: #e09a9a;
+	--kind-value: #6c6c74;
+
+	--ok: #7cc4b0;
+	--ok-border: #7cc4b073;
+	--warn: #d8b97c;
+	--error: #e09a9a;
+	--warn-border: #d8b97c59;
+	--warn-strong: #d8b97c73;
+	--warn-soft: #d8b97c12;
+	--warn-hover: #d8b97c1a;
+	--error-border: #e09a9a59;
+	--error-strong: #e09a9a73;
+	--error-soft: #e09a9a12;
+	--accent-border: #5b8def73;
+	--hatch: #ffffff0f;
+	--flash: #d8b97c38;
+
+	--scrollbar: #ffffff14;
+	--scrollbar-hover: #ffffff29;
+	--primary-fg: #0b0b0c;
+	--primary-hover: #ffffff;
+	--shadow: #00000080;
+	--backdrop: #00000080;
+}
+
+#app.light {
+	--bg: #ffffff;
+	--panel: #f7f7f8;
+	--raised: #f1f1f3;
+	--overlay: #ffffff;
+	--hover: #0f0f190a;
+	--active: #0f0f1912;
+	--line: #0f0f1917;
+	--line-strong: #0f0f1926;
+	--line-hover: #0f0f193d;
+	--row-line: #0f0f190d;
+
+	--fg: #18181b;
+	--fg-2: #52525b;
+	--fg-3: #71717a;
+
+	--accent: #3b6fd8;
+	--accent-soft: #3b6fd81a;
+	--focus: #3b6fd899;
+
+	--syn-keyword: #8b45c4;
+	--syn-type: #2766b8;
+	--syn-number: #9a6512;
+	--syn-comment: #8a8a93;
+	--syn-string: #a4502c;
+	--syn-function: #795e26;
+
+	--kind-pointer: #2f6fbf;
+	--kind-struct: #23866d;
+	--kind-container: #b07b1e;
+	--kind-bitfield: #8b45c4;
+	--kind-enum: #c24848;
+	--kind-value: #9a9aa3;
+
+	--ok: #23866d;
+	--ok-border: #23866d73;
+	--warn: #a06a14;
+	--error: #c24848;
+	--warn-border: #a06a1459;
+	--warn-strong: #a06a1473;
+	--warn-soft: #a06a1412;
+	--warn-hover: #a06a141a;
+	--error-border: #c2484859;
+	--error-strong: #c2484873;
+	--error-soft: #c2484812;
+	--accent-border: #3b6fd873;
+	--hatch: #0f0f1914;
+	--flash: #a06a1429;
+
+	--scrollbar: #0f0f1924;
+	--scrollbar-hover: #0f0f1942;
+	--primary-fg: #ffffff;
+	--primary-hover: #000000;
+	--shadow: #0f0f1929;
+	--backdrop: #0f0f1947;
+}
