@@ -1,0 +1,22 @@
+	<div class="layer" data-if="dialog == 'undefined'">
+		<div class="shade" data-event-click="close_dialog"></div>
+		<div class="dialog dialog-medium">
+			<div class="dialog-head">
+				<h2>Undefined structs</h2>
+				<span class="tag"><span>{{undefined_types.size}}</span></span>
+				<button class="icon-button push-right" data-event-click="close_dialog"><span class="icon icon-15">&#xf00d;</span></button>
+			</div>
+			<div class="dialog-body">
+				<p>These types show up in members but have no definition, so they can't be opened. Add them to <code>StructDefinitions.txt</code> to fix that.</p>
+				<div class="mono-list">
+					<div class="mono-list-item" data-for="typeName : undefined_types">{{typeName}}</div>
+				</div>
+			</div>
+			<div class="dialog-foot">
+				<button class="button push-left" data-event-click="menu_action('copy_undefined')">
+					<span class="icon icon-13">&#xf0c5;</span><span>Copy list</span>
+				</button>
+				<button class="button" data-event-click="close_dialog"><span>Close</span></button>
+			</div>
+		</div>
+	</div>

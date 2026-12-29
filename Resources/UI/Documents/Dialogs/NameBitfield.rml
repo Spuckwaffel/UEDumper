@@ -1,0 +1,22 @@
+	<div class="layer" data-if="dialog == 'edit-bit'">
+		<div class="shade" data-event-click="close_dialog"></div>
+		<div class="dialog dialog-small">
+			<div class="dialog-head">
+				<h2>Name bitfield</h2>
+				<button class="icon-button push-right" data-event-click="close_dialog"><span class="icon icon-15">&#xf00d;</span></button>
+			</div>
+			<div class="dialog-body">
+				<p><span class="mono">{{edit_struct}}</span> · bit <span class="mono">{{edit_title}}</span></p>
+				<div class="field">
+					<span class="field-label">Name</span>
+					<input type="text" class="input mono" autofocus="" data-attr-placeholder="bit_placeholder" data-value="bit_name"/>
+				</div>
+				<label class="checkbox"><input type="checkbox" data-checked="bit_is_bool"/><span>It's a bool</span></label>
+				<div class="status-line error" data-if="edit_error != ''"><span>{{edit_error}}</span></div>
+			</div>
+			<div class="dialog-foot">
+				<button class="button" data-event-click="close_dialog"><span>Cancel</span></button>
+				<button class="button button-primary" data-event-click="editor('apply_bit')"><span>Apply</span></button>
+			</div>
+		</div>
+	</div>

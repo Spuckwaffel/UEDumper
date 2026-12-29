@@ -1,0 +1,416 @@
+#app {
+	position: absolute;
+	top: 0;
+	right: 0;
+	bottom: 0;
+	left: 0;
+	display: flex;
+	flex-direction: column;
+	background-color: var(--bg);
+	color: var(--fg);
+}
+
+.titlebar {
+	flex-shrink: 0;
+	height: 40dp;
+	padding: 0 8dp 0 14dp;
+	display: flex;
+	align-items: center;
+	gap: 4dp;
+	border-bottom: 1dp var(--line);
+	background-color: var(--bg);
+}
+
+.brand {
+	display: flex;
+	align-items: center;
+	gap: 9dp;
+	margin-right: 10dp;
+	font-weight: 600;
+	white-space: nowrap;
+}
+
+.titlebar-right {
+	margin-left: auto;
+	display: flex;
+	align-items: center;
+	gap: 6dp;
+	flex-shrink: 0;
+}
+
+.theme-toggle .icon-moon,
+#app.light .theme-toggle .icon-sun {
+	display: none;
+}
+
+#app.light .theme-toggle .icon-moon {
+	display: inline-block;
+}
+
+.workspace {
+	flex: 1;
+	min-height: 0;
+	display: flex;
+}
+
+.center-stage {
+	flex: 1;
+	min-width: 0;
+	padding: 24dp;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	overflow: auto;
+}
+
+.card {
+	width: 100%;
+	max-width: 560dp;
+	border: 1dp var(--line);
+	border-radius: 10dp;
+	background-color: var(--panel);
+}
+
+.card-head {
+	padding: 18dp 20dp 16dp;
+	display: flex;
+	align-items: center;
+	gap: 12dp;
+	border-bottom: 1dp var(--line);
+}
+
+.card-head h1 {
+	font-size: 16dp;
+	font-weight: 600;
+}
+
+.card-head .sub {
+	font-size: 12dp;
+	color: var(--fg-3);
+}
+
+.card-body {
+	padding: 18dp 20dp;
+	display: flex;
+	flex-direction: column;
+	gap: 18dp;
+}
+
+.card-foot {
+	padding: 14dp 20dp;
+	display: flex;
+	align-items: center;
+	gap: 8dp;
+	border-top: 1dp var(--line);
+}
+
+.card-foot .spacer {
+	flex: 1;
+}
+
+.app-mark {
+	width: 36dp;
+	height: 36dp;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	flex-shrink: 0;
+	border: 1dp var(--line-strong);
+	border-radius: 8dp;
+	background-color: var(--raised);
+}
+
+.app-mark .brand-mark {
+	width: 17dp;
+	gap: 3dp;
+}
+
+.app-mark .brand-mark span {
+	width: 7dp;
+	height: 7dp;
+}
+
+.step {
+	display: flex;
+	gap: 12dp;
+}
+
+.step-index {
+	width: 22dp;
+	height: 22dp;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	flex-shrink: 0;
+	border: 1dp var(--line-strong);
+	border-radius: 11dp;
+	font-size: 11dp;
+	font-weight: 600;
+	color: var(--fg-2);
+}
+
+.step.done .step-index {
+	border-color: var(--ok);
+	background-color: var(--ok);
+	color: var(--bg);
+}
+
+.step-body {
+	flex: 1;
+	min-width: 0;
+	display: flex;
+	flex-direction: column;
+	gap: 8dp;
+}
+
+.step-title {
+	min-height: 22dp;
+	display: flex;
+	align-items: center;
+	gap: 8dp;
+	font-weight: 500;
+}
+
+.status-line {
+	font-size: 12dp;
+	color: var(--fg-3);
+}
+
+.status-line.ok {
+	color: var(--ok);
+}
+
+.status-line.error {
+	color: var(--error);
+}
+
+.facts {
+	padding: 8dp 10dp;
+	display: flex;
+	flex-direction: column;
+	gap: 2dp;
+	border: 1dp var(--line);
+	border-radius: 6dp;
+	background-color: var(--bg);
+	font-size: 12dp;
+}
+
+.fact {
+	display: flex;
+	gap: 14dp;
+}
+
+.fact-label {
+	width: 90dp;
+	color: var(--fg-3);
+}
+
+.dock {
+	flex-shrink: 0;
+	display: flex;
+	flex-direction: column;
+	border-top: 1dp var(--line);
+	background-color: var(--bg);
+}
+
+.dock-resize {
+	height: 5dp;
+	margin-top: -3dp;
+	cursor: resize;
+	drag: drag;
+}
+
+.dock-resize:hover,
+.dock-resize:active {
+	background-color: var(--accent-soft);
+}
+
+.dock-head {
+	flex-shrink: 0;
+	height: 30dp;
+	padding: 0 8dp 0 14dp;
+	display: flex;
+	align-items: center;
+	gap: 10dp;
+}
+
+.dock-head .title {
+	font-size: 12dp;
+	font-weight: 500;
+	color: var(--fg-2);
+	white-space: nowrap;
+}
+
+.dock-head .count {
+	margin-left: 6dp;
+	color: var(--fg-3);
+	font-weight: 400;
+}
+
+.dock-head .last {
+	flex: 1;
+	min-width: 0;
+	overflow: hidden;
+	font-family: "JetBrains Mono";
+	font-size: 11.5dp;
+	color: var(--fg-3);
+	white-space: nowrap;
+	text-overflow: ellipsis;
+}
+
+.dock-head .last.warning {
+	color: var(--warn);
+}
+
+.dock-head .last.error {
+	color: var(--error);
+}
+
+.dock-head .segmented button {
+	height: 20dp;
+	font-size: 11.5dp;
+}
+
+.dock-head .checkbox {
+	font-size: 12dp;
+}
+
+.dock-tools {
+	margin-left: auto;
+	display: flex;
+	align-items: center;
+	gap: 8dp;
+}
+
+.log {
+	flex: 1;
+	min-height: 0;
+	padding: 2dp 0 6dp;
+	overflow-y: auto;
+	font-family: "JetBrains Mono";
+	font-size: 11.5dp;
+}
+
+.log-line {
+	height: 20dp;
+	padding: 0 14dp;
+	display: flex;
+	align-items: center;
+	gap: 10dp;
+	color: var(--fg-2);
+	white-space: nowrap;
+}
+
+.log-line:hover {
+	background-color: var(--hover);
+}
+
+.log-line span {
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+
+.log-line .index {
+	width: 44dp;
+	flex-shrink: 0;
+	text-align: right;
+	color: var(--fg-3);
+}
+
+.log-line .time {
+	width: 62dp;
+	flex-shrink: 0;
+	color: var(--fg-3);
+}
+
+.log-line .origin {
+	width: 124dp;
+	flex-shrink: 0;
+	color: var(--fg-3);
+}
+
+.log-line .message {
+	flex: 1;
+	min-width: 0;
+}
+
+.log-line.selected {
+	background-color: var(--accent-soft);
+}
+
+.log-line.warning .message {
+	color: var(--warn);
+}
+
+.log-line.error .message {
+	color: var(--error);
+}
+
+.log-line.debug .message {
+	color: var(--fg-3);
+}
+
+.layer {
+	position: absolute;
+	top: 0;
+	right: 0;
+	bottom: 0;
+	left: 0;
+	z-index: 60;
+	padding: 24dp;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+}
+
+.shade {
+	position: absolute;
+	top: 0;
+	right: 0;
+	bottom: 0;
+	left: 0;
+	background-color: var(--backdrop);
+}
+
+.dialog {
+	position: relative;
+	width: 100%;
+	max-width: 480dp;
+	display: flex;
+	flex-direction: column;
+	border: 1dp var(--line-strong);
+	border-radius: 10dp;
+	background-color: var(--overlay);
+	box-shadow: var(--shadow) 0 24dp 64dp 0;
+}
+
+.dialog-head {
+	flex-shrink: 0;
+	padding: 14dp 16dp 12dp 18dp;
+	display: flex;
+	align-items: center;
+	gap: 10dp;
+	border-bottom: 1dp var(--line);
+}
+
+.dialog-head h2 {
+	font-size: 14dp;
+	font-weight: 600;
+}
+
+.dialog-body {
+	padding: 16dp 18dp;
+	display: flex;
+	flex-direction: column;
+	gap: 14dp;
+}
+
+.dialog-foot {
+	flex-shrink: 0;
+	padding: 12dp 16dp;
+	display: flex;
+	align-items: center;
+	justify-content: flex-end;
+	gap: 8dp;
+	border-top: 1dp var(--line);
+}

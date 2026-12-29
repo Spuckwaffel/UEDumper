@@ -1,0 +1,19 @@
+	<div class="layer layer-top" data-if="dialog == 'palette'">
+		<div class="shade" data-event-click="close_dialog"></div>
+		<div class="dialog palette">
+			<input type="text" class="palette-input" placeholder="Go to class, struct, enum or function" autofocus="" data-value="palette_query"/>
+			<div class="palette-results">
+				<div class="empty-inline" data-if="palette_results.size == 0">{{palette_hint}}</div>
+				<button class="palette-result" data-for="result : palette_results" data-class-selected="result.selected" data-event-click="palette_open(result.id)">
+					<span class="kind">{{result.kind}}</span>
+					<span class="name"><span>{{result.before}}</span><span class="match">{{result.match}}</span><span>{{result.after}}</span></span>
+					<span class="where">{{result.where}}</span>
+				</button>
+			</div>
+			<div class="palette-foot">
+				<span class="hint-group"><span class="kbd"><span>↑</span></span><span class="kbd"><span>↓</span></span><span>navigate</span></span>
+				<span class="hint-group"><span class="kbd"><span>↵</span></span><span>open</span></span>
+				<span class="hint-group"><span class="kbd"><span>esc</span></span><span>close</span></span>
+			</div>
+		</div>
+	</div>

@@ -1,0 +1,45 @@
+	<div class="layer" data-if="dialog == 'generate'">
+		<div class="shade" data-event-click="close_dialog"></div>
+		<div class="dialog dialog-medium dialog-generate">
+			<div class="dialog-head">
+				<h2>Generate SDK or MDK</h2>
+				<button class="icon-button push-right" data-event-click="close_dialog"><span class="icon icon-15">&#xf00d;</span></button>
+			</div>
+			<div class="dialog-body">
+				<div class="settings-row generate-row">
+					<span class="settings-label">Output</span>
+					<div class="generate-choice">
+						<div class="segmented">
+							<button data-class-pressed="generate_output == 'sdk'" data-event-click="generate('output', 'sdk')"><span>SDK</span></button>
+							<button data-class-pressed="generate_output == 'mdk'" data-event-click="generate('output', 'mdk')"><span>MDK</span></button>
+							<button data-class-pressed="generate_output == 'internal_sdk'" data-event-click="generate('output', 'internal_sdk')"><span>Internal SDK</span></button>
+						</div>
+						<p>{{generate_output_text}}</p>
+					</div>
+				</div>
+				<div class="settings-row generate-row">
+					<span class="settings-label">Language</span>
+					<div class="generate-choice">
+						<div class="segmented">
+							<button data-class-pressed="generate_language == 'cpp'" data-event-click="generate('language', 'cpp')"><span>C++</span></button>
+							<button data-class-pressed="generate_language == 'rust'" data-attrif-disabled="generate_output == 'internal_sdk'" data-event-click="generate('language', 'rust')"><span>Rust</span></button>
+							<button data-class-pressed="generate_language == 'csharp'" data-attrif-disabled="generate_output == 'internal_sdk'" data-event-click="generate('language', 'csharp')"><span>C#</span></button>
+							<button data-class-pressed="generate_language == 'lua'" data-attrif-disabled="generate_output == 'internal_sdk'" data-event-click="generate('language', 'lua')"><span>Lua</span></button>
+						</div>
+						<p>{{generate_language_text}}</p>
+					</div>
+				</div>
+				<div class="settings-row generate-row">
+					<span class="settings-label">Folder</span>
+					<div class="generate-choice">
+						<span class="mono generate-folder">{{generate_folder}}</span>
+						<p data-if="generate_replaces">It exists already. Everything in it is replaced.</p>
+					</div>
+				</div>
+			</div>
+			<div class="dialog-foot">
+				<button class="button" data-event-click="close_dialog"><span>Cancel</span></button>
+				<button class="button button-primary" data-event-click="generate('start')"><span>Generate</span></button>
+			</div>
+		</div>
+	</div>

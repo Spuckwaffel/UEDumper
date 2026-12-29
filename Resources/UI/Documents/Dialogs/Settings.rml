@@ -1,0 +1,105 @@
+	<div class="layer" data-if="dialog == 'settings'">
+		<div class="shade" data-event-click="close_dialog"></div>
+		<div class="dialog dialog-medium dialog-settings">
+			<div class="dialog-head">
+				<h2>About &amp; settings</h2>
+				<button class="icon-button push-right" data-event-click="close_dialog"><span class="icon icon-15">&#xf00d;</span></button>
+			</div>
+			<div class="dialog-body">
+				<div class="about">
+					<div class="app-mark">
+						<div class="brand-mark"><span></span><span></span><span></span><span class="accent"></span></div>
+					</div>
+					<div>
+						<h3>UEDumper</h3>
+						<p class="muted small">By Spuckwaffel. Designed for personal use.</p>
+					</div>
+					<button class="button button-small push-right" data-event-click="menu_action('follow')">
+						<span class="icon icon-13">&#xf08e;</span><span>Follow</span>
+					</button>
+				</div>
+
+				<div class="settings-section">
+					<h3><span class="icon icon-13">&#xf013;</span><span>Engine settings</span></h3>
+					<div class="settings-row"><span class="settings-label">Dumper version</span><span class="mono">{{dumper_version}}</span></div>
+					<div class="settings-row"><span class="settings-label">UE version</span><span class="mono">{{engine_version}}</span></div>
+					<div class="settings-row"><span class="settings-label">Interface</span><span class="mono">RmlUi {{rmlui_version}}</span></div>
+					<div class="settings-row">
+						<span class="settings-label">Log level</span>
+						<div class="segmented">
+							<button data-class-pressed="log_show_all" data-event-click="set_log_level(true)"><span>Everything</span></button>
+							<button data-class-pressed="!log_show_all" data-event-click="set_log_level(false)"><span>Infos, warnings and errors</span></button>
+						</div>
+					</div>
+					<div class="settings-row">
+						<span class="settings-label">Theme</span>
+						<div class="segmented">
+							<button data-class-pressed="!light_theme" data-event-click="light_theme = false"><span class="icon icon-13">&#xf186;</span><span>Dark</span></button>
+							<button data-class-pressed="light_theme" data-event-click="light_theme = true"><span class="icon icon-13">&#xf185;</span><span>Light</span></button>
+						</div>
+					</div>
+				</div>
+
+				<div class="settings-section">
+					<h3><span class="icon icon-13">&#xf1c9;</span><span>SDK and MDK</span><span class="faint small">Used the next time you generate them</span></h3>
+					<div class="settings-row">
+						<span class="settings-label">Asserts <span class="faint">SDK, internal SDK</span></span>
+						<label class="checkbox"><input type="checkbox" data-checked="export_size_asserts"/><span>Type sizes</span></label>
+						<label class="checkbox"><input type="checkbox" data-checked="export_offset_asserts"/><span>Member offsets</span></label>
+					</div>
+					<div class="settings-row">
+						<span class="settings-label">Comments</span>
+						<label class="checkbox"><input type="checkbox" data-checked="export_type_comments"/><span>Type info</span></label>
+						<label class="checkbox"><input type="checkbox" data-checked="export_offset_comments"/><span>Offsets</span></label>
+						<label class="checkbox"><input type="checkbox" data-checked="export_function_comments"/><span>Functions</span></label>
+					</div>
+				</div>
+
+				<div class="settings-section">
+					<h3><span class="icon icon-13">&#xf1e6;</span><span>MCP server</span><span class="faint small">Lets AI clients read the game and run Lua</span></h3>
+					<div class="settings-row">
+						<span class="settings-label">Server</span>
+						<label class="checkbox"><input type="checkbox" data-checked="mcp_enabled"/><span data-class-error-text="mcp_error != ''">{{mcp_status}}</span></label>
+						<button class="icon-button icon-button-small" data-if="mcp_running" title="Copy the address" data-event-click="copy_mcp_address">
+							<span class="icon icon-12">&#xf0c5;</span>
+						</button>
+					</div>
+					<div class="settings-row">
+						<span class="settings-label">Port</span>
+						<input type="text" class="input mono settings-port" data-value="mcp_port" data-attrif-disabled="mcp_enabled"/>
+					</div>
+				</div>
+
+				<div class="settings-section">
+					<h3><span class="icon icon-13">&#xf0ac;</span><span>Dumpspace</span><span class="faint small">The only features that use the internet</span></h3>
+					<div class="settings-row">
+						<span class="settings-label">Allow</span>
+						<label class="checkbox"><input type="checkbox" data-checked="dsa_uploads"/><span>Uploads</span></label>
+						<label class="checkbox"><input type="checkbox" data-checked="dsa_downloads"/><span>Config downloads</span></label>
+					</div>
+				</div>
+
+				<div class="settings-section">
+					<h3><span class="icon icon-13">&#xf2db;</span><span>Memory provider</span><span class="faint small">Your own server for reading game memory, e.g. a driver or DMA</span></h3>
+					<div class="settings-row">
+						<span class="settings-label">Address</span>
+						<input type="text" class="input mono settings-provider" placeholder="Empty uses the operating system" data-value="memory_provider_draft"/>
+						<button class="button button-small" data-event-click="apply_memory_provider"><span>Apply</span></button>
+					</div>
+					<div class="settings-row"><span class="settings-label">Now</span><span class="mono faint">{{memory_provider_status}}</span></div>
+				</div>
+
+				<div class="settings-section">
+					<h3><span class="icon icon-13">&#xf1c9;</span><span>Engine config</span></h3>
+					<div class="settings-row"><span class="settings-label">File</span><span class="mono">{{config_path}}</span></div>
+					<div class="settings-row">
+						<span class="settings-label">Offsets and layouts</span>
+						<button class="button button-small" data-attrif-disabled="!process_found" data-event-click="menu_action('engine_config')"><span class="icon icon-13">&#xf044;</span><span>Edit</span></button>
+					</div>
+				</div>
+			</div>
+			<div class="dialog-foot">
+				<button class="button" data-event-click="close_dialog"><span>Close</span></button>
+			</div>
+		</div>
+	</div>

@@ -1,0 +1,14 @@
+[package]
+name = "mdk"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.77"
+
+[lib]
+
+[[bin]]
+name = "mdktest"
+path = "src/main.rs"
+
+[profile.release]
+debug = false

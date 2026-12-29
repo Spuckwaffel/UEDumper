@@ -1,0 +1,11 @@
+	<div class="context-menu" data-if="package_menu_visible" data-style-left="package_menu_left" data-style-top="package_menu_top">
+		<div class="menu-heading">
+			<span>{{package_menu_name}}</span>
+			<span class="faint">{{package_menu_summary}}</span>
+		</div>
+		<div class="menu-separator"></div>
+		<button class="menu-item" data-event-click="editor('save_package')">
+			<span>Save package</span><span class="hint">{{package_menu_name}}.h</span>
+		</button>
+		<button class="menu-item" data-event-click="editor('copy_package_name')"><span>Copy package name</span></button>
+	</div>

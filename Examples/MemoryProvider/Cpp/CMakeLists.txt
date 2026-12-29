@@ -1,0 +1,42 @@
+cmake_minimum_required(VERSION 3.20)
+project(MemoryProvider LANGUAGES CXX)
+
+set(CMAKE_CXX_STANDARD 20)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+
+if(WIN32)
+	add_executable(MemoryProvider Main.cpp Protocol.cpp BackendWindows.cpp WindowsQueries.cpp)
+	add_executable(MemhvProvider Main.cpp Protocol.cpp BackendMemhv.cpp WindowsQueries.cpp)
+	set(PROVIDERS MemoryProvider MemhvProvider)
+
+	set(MEMPROCFS_DIR "" CACHE PATH "MemProcFS folder with vmmdll.h, leechcore.h and vmm.lib. Builds the DMA provider when set")
+
+	if(MEMPROCFS_DIR)
+		find_path(MEMPROCFS_INCLUDE_DIR vmmdll.h PATHS ${MEMPROCFS_DIR} PATH_SUFFIXES includes NO_DEFAULT_PATH NO_CMAKE_FIND_ROOT_PATH REQUIRED)
+		find_library(MEMPROCFS_LIBRARY NAMES vmm vmm.lib PATHS ${MEMPROCFS_DIR} PATH_SUFFIXES includes/lib64 includes lib64 NO_DEFAULT_PATH NO_CMAKE_FIND_ROOT_PATH REQUIRED)
+
+		add_executable(UEDumper-DMA-Provider Main.cpp Protocol.cpp BackendMemProcFS.cpp)
+		target_include_directories(UEDumper-DMA-Provider SYSTEM PRIVATE ${MEMPROCFS_INCLUDE_DIR})
+		target_link_libraries(UEDumper-DMA-Provider PRIVATE ${MEMPROCFS_LIBRARY})
+		list(APPEND PROVIDERS UEDumper-DMA-Provider)
+	endif()
+else()
+	add_executable(MemoryProvider Main.cpp Protocol.cpp BackendLinux.cpp)
+	set(PROVIDERS MemoryProvider)
+endif()
+
+foreach(PROVIDER IN LISTS PROVIDERS)
+	if(WIN32)
+		target_link_libraries(${PROVIDER} PRIVATE ws2_32 psapi)
+		target_compile_definitions(${PROVIDER} PRIVATE WIN32_LEAN_AND_MEAN NOMINMAX UNICODE _UNICODE)
+	endif()
+
+	if(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
+		target_compile_options(${PROVIDER} PRIVATE -Wall -Wextra)
+		if(WIN32)
+			target_link_options(${PROVIDER} PRIVATE -static)
+		endif()
+	elseif(MSVC)
+		target_compile_options(${PROVIDER} PRIVATE /W4)
+	endif()
+endforeach()

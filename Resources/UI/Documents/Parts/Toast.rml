@@ -1,0 +1,3 @@
+	<div class="toast-anchor">
+		<div class="toast" data-class-visible="toast_visible">{{toast_text}}</div>
+	</div>

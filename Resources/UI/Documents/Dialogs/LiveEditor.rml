@@ -1,0 +1,25 @@
+	<div class="layer" data-if="dialog == 'live-launch' || dialog == 'live-quit'">
+		<div class="shade" data-event-click="close_dialog"></div>
+		<div class="dialog dialog-small">
+			<div class="dialog-head">
+				<h2 data-if="dialog == 'live-launch'">Start the live editor?</h2>
+				<h2 data-if="dialog == 'live-quit'">Exit the live editor?</h2>
+				<button class="icon-button push-right" data-event-click="close_dialog"><span class="icon icon-15">&#xf00d;</span></button>
+			</div>
+			<div class="dialog-body">
+				<div class="callout" data-if="dialog == 'live-launch'">
+					<span class="icon icon-16">&#xf071;</span>
+					<div class="callout-body">
+						<h2>Beta feature</h2>
+						<p>The live editor reads and writes game memory and can easily crash the game. Save your changes first.</p>
+					</div>
+				</div>
+				<p data-if="dialog == 'live-quit'">Your inspectors are kept. Any changes you made to structs in the editor are applied automatically.</p>
+			</div>
+			<div class="dialog-foot">
+				<button class="button" data-event-click="close_dialog"><span>Cancel</span></button>
+				<button class="button button-primary" data-if="dialog == 'live-launch'" data-event-click="menu_action('confirm_live')"><span>Start live editor</span></button>
+				<button class="button button-primary" data-if="dialog == 'live-quit'" data-event-click="menu_action('confirm_exit_live')"><span>Exit live editor</span></button>
+			</div>
+		</div>
+	</div>

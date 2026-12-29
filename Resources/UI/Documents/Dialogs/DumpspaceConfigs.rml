@@ -1,0 +1,62 @@
+	<div class="layer" data-if="dialog == 'dumpspace-configs'">
+		<div class="shade" data-event-click="close_dialog"></div>
+		<div class="dialog dialog-wide dialog-tall">
+			<div class="dialog-head">
+				<h2>Configs on Dumpspace</h2>
+				<span class="faint">Engine configs other users uploaded with their dumps</span>
+				<button class="icon-button push-right" data-event-click="close_dialog"><span class="icon icon-15">&#xf00d;</span></button>
+			</div>
+			<div class="search-split">
+				<div class="search-body dumpspace-list">
+					<div class="pane-head picker-tools">
+						<div class="search picker-search">
+							<span class="icon icon-13 search-icon">&#xf002;</span>
+							<input type="text" class="input" autofocus="" placeholder="Filter by game, platform or uploader" data-value="ds_filter"/>
+						</div>
+						<button class="button" data-event-click="dumpspace('refresh')">
+							<span class="icon icon-13">&#xf021;</span><span>Refresh</span>
+						</button>
+					</div>
+
+					<div class="table-head dumpspace-row">
+						<span class="cell col-game">Game</span>
+						<span class="cell col-platform">Platform</span>
+						<span class="cell col-uploader">Uploader</span>
+					</div>
+
+					<div class="viewer">
+						<div class="empty-inline" data-if="ds_list_status != ''">{{ds_list_status}}</div>
+						<div class="empty-inline" data-if="ds_list_status == '' &amp;&amp; ds_rows.size == 0">No configs match.</div>
+						<div class="table-row dumpspace-row" data-for="row : ds_rows" data-class-selected="row.index == ds_selected" data-event-click="dumpspace('select', row.index)">
+							<span class="cell col-game">{{row.game}}<span class="faint"> · {{row.engine}}</span></span>
+							<span class="cell col-platform">{{row.platform}}<span class="icon icon-11 faint script-mark" data-if="row.script" title="Includes a decryption script">&#xf023;</span></span>
+							<span class="cell col-uploader faint">{{row.uploader}}</span>
+						</div>
+					</div>
+				</div>
+
+				<div class="dumpspace-preview">
+					<div class="empty-inline" data-if="ds_selected &lt; 0">Pick a config to see its files.</div>
+					<div class="pane-head picker-tools" data-if="ds_selected &gt;= 0 &amp;&amp; ds_has_decryption">
+						<div class="segmented">
+							<button data-class-pressed="ds_tab == 'config'" data-event-click="dumpspace('tab', 'config')"><span>Engine config</span></button>
+							<button data-class-pressed="ds_tab == 'decryption'" data-event-click="dumpspace('tab', 'decryption')"><span>Decryption script</span></button>
+						</div>
+					</div>
+					<div class="empty-inline" data-if="ds_selected &gt;= 0 &amp;&amp; ds_preview_status != ''">{{ds_preview_status}}</div>
+					<div class="viewer" data-if="ds_selected &gt;= 0 &amp;&amp; ds_preview_status == ''">
+						<div class="config-preview">
+							<div class="config-line" data-for="line : ds_preview_lines">{{line}}</div>
+						</div>
+					</div>
+				</div>
+			</div>
+			<div class="dialog-foot">
+				<span class="faint push-left">{{ds_count_text}} · {{ds_target_text}}</span>
+				<button class="button" data-event-click="close_dialog"><span>Close</span></button>
+				<button class="button button-primary" data-attrif-disabled="!ds_can_use" data-event-click="dumpspace('use')">
+					<span class="icon">&#xf019;</span><span>Use config</span>
+				</button>
+			</div>
+		</div>
+	</div>

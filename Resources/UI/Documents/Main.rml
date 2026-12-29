@@ -1,0 +1,49 @@
+<rml>
+<head>
+	<title>UEDumper</title>
+	<link type="text/rcss" href="../Styles/Base.rcss"/>
+	<link type="text/rcss" href="../Styles/Theme.rcss"/>
+	<link type="text/rcss" href="../Styles/Controls.rcss"/>
+	<link type="text/rcss" href="../Styles/Shell.rcss"/>
+	<link type="text/rcss" href="../Styles/Screens.rcss"/>
+	<link type="text/rcss" href="../Styles/Editor.rcss"/>
+	<link type="text/rcss" href="../Styles/Live.rcss"/>
+	<link type="text/rcss" href="../Styles/Scripts.rcss"/>
+	<link type="text/rcss" href="../Styles/Dialogs.rcss"/>
+</head>
+<body>
+<div id="app" data-model="app" data-class-light="light_theme">
+	<include src="Parts/TitleBar.rml"/>
+
+	<div class="workspace">
+		<include src="Screens/Start.rml"/>
+		<include src="Screens/Dump.rml"/>
+		<include src="Screens/Editor.rml"/>
+		<include src="Screens/Live.rml"/>
+		<include src="Screens/Scripts.rml"/>
+	</div>
+
+	<include src="Parts/LogDock.rml"/>
+
+	<include src="Dialogs/Settings.rml"/>
+	<include src="Dialogs/EngineConfig.rml"/>
+	<include src="Dialogs/Generate.rml"/>
+	<include src="Dialogs/Processing.rml"/>
+	<include src="Dialogs/UndefinedStructs.rml"/>
+	<include src="Dialogs/DefineMembers.rml"/>
+	<include src="Dialogs/NameBitfield.rml"/>
+	<include src="Dialogs/LiveEditor.rml"/>
+	<include src="Dialogs/AddInspector.rml"/>
+	<include src="Dialogs/FindPath.rml"/>
+	<include src="Dialogs/Palette.rml"/>
+	<include src="Dialogs/ProcessPicker.rml"/>
+	<include src="Dialogs/DumpspaceAccess.rml"/>
+	<include src="Dialogs/DumpspaceConfigs.rml"/>
+	<include src="Dialogs/DumpspaceUpload.rml"/>
+	<include src="Dialogs/ProjectPicker.rml"/>
+
+	<include src="Parts/PackageMenu.rml"/>
+	<include src="Parts/Toast.rml"/>
+</div>
+</body>
+</rml>

@@ -1,0 +1,39 @@
+	<div class="layer" data-if="dialog == 'projects'">
+		<div class="shade" data-event-click="close_dialog"></div>
+		<div class="dialog dialog-tall process-dialog">
+			<div class="dialog-head">
+				<h2>Load project</h2>
+				<span class="faint">Saved projects in the Projects folder</span>
+				<button class="icon-button push-right" data-event-click="close_dialog"><span class="icon icon-15">&#xf00d;</span></button>
+			</div>
+			<div class="search-body">
+				<div class="pane-head picker-tools">
+					<div class="search picker-search">
+						<span class="icon icon-13 search-icon">&#xf15b;</span>
+						<input type="text" class="input mono" placeholder="Path to a .uedproj file" data-value="project_path_input"/>
+					</div>
+					<button class="button" data-event-click="projects('load_path')">
+						<span class="icon icon-13">&#xf07c;</span><span>Open</span>
+					</button>
+				</div>
+
+				<div class="table-head process-row">
+					<span class="cell col-process">Project</span>
+					<span class="cell col-thread-name">Saved</span>
+				</div>
+
+				<div class="viewer">
+					<div class="empty-inline" data-if="project_rows.size == 0">No saved projects yet. Projects are saved under the Projects folder next to UEDumper.</div>
+					<div class="table-row process-row" data-for="project, projectIndex : project_rows" data-event-click="projects('pick', projectIndex)">
+						<span class="cell col-process">{{project.name}}</span>
+						<span class="cell col-thread-name faint mono">{{project.saved}}</span>
+					</div>
+				</div>
+				<div class="status-line error" data-if="project_load_error != ''"><span>{{project_load_error}}</span></div>
+			</div>
+			<div class="dialog-foot">
+				<span class="spacer"></span>
+				<button class="button" data-event-click="close_dialog"><span>Close</span></button>
+			</div>
+		</div>
+	</div>

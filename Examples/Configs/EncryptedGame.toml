@@ -1,0 +1,35 @@
+[Engine]
+Version = "5.3"
+
+[Offsets.GObjects]
+Rva = 0x8A2C3F0
+
+[Offsets.GNames]
+Rva = 0x89E1B80
+
+[Offsets.GWorld]
+Rva = 0x8BC4D18
+
+[NamePool]
+AutoDetect = false
+Kind = "pool"
+BlocksOffset = 0x10
+EntryHeaderOffset = 0x0
+LengthShift = 6
+EntryStride = 2
+BlockBits = 16
+
+[ObjectArray]
+AutoDetect = false
+Chunked = true
+ObjectsOffset = 0x0
+MaxElementsOffset = 0x10
+NumElementsOffset = 0x14
+MaxChunksOffset = 0x18
+NumChunksOffset = 0x1C
+ElementsPerChunk = 0x10000
+ItemStride = 0x18
+ObjectPointerOffset = 0x0
+
+[Decryption]
+Script = "Decryption/EncryptedPointers.lua"

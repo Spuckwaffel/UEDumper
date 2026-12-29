@@ -1,0 +1,14 @@
+[Engine]
+Version = "Auto"
+
+[Offsets.GNames]
+Rva = 0x3A5C80
+Module = "MyGame-Core-Win64-Shipping.dll"
+
+[Offsets.GObjects]
+Rva = 0x4F1230
+Module = "MyGame-CoreUObject-Win64-Shipping.dll"
+
+[Offsets.GWorld]
+Rva = 0x1C8A9F0
+Module = "MyGame-Engine-Win64-Shipping.dll"

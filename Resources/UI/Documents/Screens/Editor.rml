@@ -1,0 +1,253 @@
+		<div class="split" data-if="screen == 'editor'">
+			<div class="sidebar">
+				<div class="pane-head">
+					<div class="pane-title"><span>Packages</span><span class="count">{{package_count_text}}</span></div>
+					<div class="search">
+						<span class="icon icon-13 search-icon">&#xf002;</span>
+						<input type="text" class="input input-small" placeholder="Filter packages" data-value="package_filter"/>
+					</div>
+				</div>
+				<div class="list">
+					<div class="row" data-for="package : package_rows" data-class-selected="package.selected" data-class-empty="package.count == 0" data-event-click="editor('open_package', package.name)" data-event-mousedown="package_menu(package.name)">
+						<span class="label">{{package.name}}</span><span class="count">{{package.count}}</span>
+					</div>
+					<div class="list-empty" data-if="package_rows.size == 0">No packages match.</div>
+				</div>
+			</div>
+
+			<div class="editor">
+				<div class="tabs">
+					<div class="tab" data-for="tab, tabIndex : editor_tabs" data-class-selected="tab.selected" data-event-click="editor('select_tab', tabIndex)">
+						<span class="label">{{tab.name}}</span>
+						<button class="icon-button icon-button-small" data-event-click="editor('close_tab', tabIndex)"><span class="icon icon-12">&#xf00d;</span></button>
+					</div>
+				</div>
+
+				<div class="viewer" data-if="!has_tab">
+					<div class="empty-state">
+						<div class="app-mark app-mark-large">
+							<div class="brand-mark"><span></span><span></span><span></span><span class="accent"></span></div>
+						</div>
+						<h2>Open a package</h2>
+						<p>Pick a package on the left, or press <span class="kbd"><span>Ctrl K</span></span> to jump to any class, struct, enum or function.</p>
+					</div>
+				</div>
+
+				<div class="toolbar" data-if="has_tab">
+					<button class="icon-button" data-attrif-disabled="!can_back" data-event-click="editor('back')"><span class="icon icon-15">&#xf053;</span></button>
+					<button class="icon-button" data-attrif-disabled="!can_forward" data-event-click="editor('forward')"><span class="icon icon-15">&#xf054;</span></button>
+					<div class="breadcrumb">
+						<span class="icon icon-13 faint-icon">&#xf466;</span>
+						<button data-event-click="editor('show_all', crumb_kind_key)"><span>{{crumb_package}}</span></button>
+						<span>/</span>
+						<button data-if="crumb_has_object" data-event-click="editor('show_all', crumb_kind_key)"><span>{{crumb_kind}}</span></button>
+						<span data-if="crumb_has_object">/</span>
+						<span class="current">{{crumb_current}}</span>
+					</div>
+					<div class="search toolbar-search">
+						<span class="icon icon-13 search-icon">&#xf002;</span>
+						<input type="text" class="input" placeholder="Find member" data-attrif-disabled="!find_enabled" data-value="find_text"/>
+						<span class="search-count">{{find_count}}</span>
+					</div>
+				</div>
+
+				<div id="entry-viewer" class="viewer" data-if="has_tab">
+					<div class="empty-state" data-if="entries.size == 0">
+						<h2>{{viewer_empty_title}}</h2>
+						<p>{{viewer_empty_text}}</p>
+					</div>
+
+					<div class="virtual-spacer" data-style-height="entries_top"></div>
+					<div class="entry" data-for="entry : entries">
+						<div class="entry-head">
+							<div class="entry-kind">
+								<span>{{entry.kind}}</span>
+								<span class="tag tag-accent" data-if="entry.edited_count > 0"><span>{{entry.edited_count}} edited</span></span>
+								<span class="tag" data-if="entry.missed_count > 0"><span>{{entry.missed_count}} unknown</span></span>
+							</div>
+
+							<div class="entry-title">
+								<h1 data-if="entry.standalone">{{entry.title}}</h1>
+								<h2 data-if="!entry.standalone"><button class="title-link" data-event-click="editor('open_object', entry.open_name)"><span>{{entry.title}}</span></button></h2>
+								<button class="icon-button icon-button-small" data-event-click="copy_text(entry.copy_name, 'Copied name')"><span class="icon icon-12">&#xf0c5;</span></button>
+							</div>
+
+							<div class="entry-meta">
+								<div class="meta-item" data-if="entry.chain.size > 0">
+									<span class="faint">extends</span>
+									<div class="chain">
+										<div class="chain-item" data-for="superName, superIndex : entry.chain">
+											<span class="chain-sep" data-if="superIndex > 0">›</span>
+											<button class="link" data-event-click="editor('open_object', superName)"><span>{{superName}}</span></button>
+										</div>
+									</div>
+								</div>
+								<div class="meta-item" data-if="entry.kind == 'enum'">
+									<span class="faint">underlying type</span><span class="mono token-kw">{{entry.underlying_type}}</span>
+								</div>
+								<div class="flags" data-if="entry.kind == 'function'">
+									<span class="tag" data-for="flag : entry.flags"><span>{{flag}}</span></span>
+								</div>
+								<div class="meta-item">
+									<span class="faint">full name</span><span class="mono">{{entry.full_name}}</span>
+								</div>
+							</div>
+
+							<div class="details">
+								<div class="detail" data-for="detail : entry.details">
+									<div class="detail-label">{{detail.label}}</div>
+									<div class="detail-value">
+										<span class="mono">{{detail.value}}</span>
+										<span class="mono faint" data-if="detail.note != ''">{{detail.note}}</span>
+										<button class="icon-button icon-button-small" data-if="detail.copy_value != ''" data-event-click="copy_text(detail.copy_value, detail.copy_toast)">
+											<span class="icon icon-12">&#xf0c5;</span>
+										</button>
+									</div>
+								</div>
+							</div>
+
+							<div data-if="entry.has_layout">
+								<div class="layout-strip">
+									<div class="inherited" data-style-width="entry.inherited_width"></div>
+									<div class="segment" data-for="segment : entry.segments" data-attr-class="'segment kind-' + segment.kind" data-style-left="segment.left" data-style-width="segment.width"></div>
+								</div>
+								<div class="layout-scale">
+									<span>0x0</span><span>{{entry.inherited_label}}</span><span>{{entry.size_label}}</span>
+								</div>
+							</div>
+						</div>
+
+						<div class="table" data-if="(entry.kind == 'class' || entry.kind == 'struct') &amp;&amp; entry.members.size > 0">
+							<div class="table-head">
+								<span class="cell col-offset">Offset</span>
+								<span class="cell col-name">Name</span>
+								<span class="cell col-type">Type</span>
+								<span class="cell col-size">Size</span>
+								<span class="cell col-actions"></span>
+							</div>
+							<div class="table-row" data-for="member : entry.members" data-class-missed="member.missed" data-class-match="member.match">
+								<span class="cell col-offset mono">{{member.offset}}</span>
+								<div class="cell col-name name-cell">
+									<span data-attr-class="'kind-dot kind-' + member.kind"></span>
+									<span class="text">{{member.name}}</span>
+									<span class="tag tag-accent" data-if="member.edited"><span>edited</span></span>
+								</div>
+								<div class="cell col-type mono type-cell">
+									<span data-for="token : member.tokens" data-attr-class="'token-' + token.style" data-event-click="editor('open_object', token.text)">{{token.text}}</span>
+								</div>
+								<span class="cell col-size mono">{{member.size}}</span>
+								<div class="cell col-actions">
+									<div class="row-actions" data-class-always="member.missed || member.edited">
+										<button class="fix-button" data-if="member.missed &amp;&amp; member.unknown_bit" data-event-click="editor('edit_bit', entry.struct_name, member.index)">
+											<span class="icon icon-11">&#xf303;</span><span>Name</span>
+										</button>
+										<button class="fix-button" data-if="member.missed &amp;&amp; !member.unknown_bit" data-event-click="editor('edit_member', entry.struct_name, member.index)">
+											<span class="icon icon-11">&#xf303;</span><span>Define</span>
+										</button>
+										<button class="icon-button icon-button-small" data-if="member.edited" data-event-click="editor('edit_member', entry.struct_name, member.index)">
+											<span class="icon icon-12">&#xf303;</span>
+										</button>
+										<button class="icon-button icon-button-small" data-if="!member.missed" data-event-click="copy_text(member.name, 'Copied name')">
+											<span class="icon icon-12">&#xf0c5;</span>
+										</button>
+									</div>
+								</div>
+							</div>
+							<button class="table-more" data-if="entry.more_text != ''" data-event-click="editor('open_object', entry.open_name)"><span>{{entry.more_text}}</span></button>
+						</div>
+
+						<div class="empty-inline" data-if="(entry.kind == 'class' || entry.kind == 'struct') &amp;&amp; entry.members.size == 0">{{entry.empty_text}}</div>
+
+						<div class="table" data-if="entry.kind == 'enum'">
+							<div class="table-head">
+								<span class="cell col-name">Name</span>
+								<span class="cell col-value">Value</span>
+								<span class="cell col-actions"></span>
+							</div>
+							<div class="table-row" data-for="item : entry.items">
+								<div class="cell col-name name-cell">
+									<span class="kind-dot kind-enum"></span>
+									<span class="text" data-class-faint="item.faint">{{item.name}}</span>
+								</div>
+								<span class="cell col-value mono token-nu">{{item.value}}</span>
+								<div class="cell col-actions">
+									<div class="row-actions">
+										<button class="icon-button icon-button-small" data-event-click="copy_text(item.name, 'Copied name')"><span class="icon icon-12">&#xf0c5;</span></button>
+									</div>
+								</div>
+							</div>
+							<button class="table-more" data-if="entry.more_text != ''" data-event-click="editor('open_object', entry.open_name)"><span>{{entry.more_text}}</span></button>
+						</div>
+
+						<div data-if="entry.kind == 'function'">
+							<div class="code">
+								<div class="code-line" data-for="line : entry.prototype">
+									<span data-for="token : line.tokens" data-attr-class="'token-' + token.style" data-event-click="editor('open_object', token.text)">{{token.text}}</span>
+								</div>
+							</div>
+
+							<div data-if="entry.params.size > 0">
+								<div class="section-head">Parameters</div>
+								<div class="table">
+									<div class="table-head">
+										<span class="cell col-name">Name</span>
+										<span class="cell col-type">Type</span>
+										<span class="cell col-flags">Flags</span>
+									</div>
+									<div class="table-row" data-for="param : entry.params">
+										<div class="cell col-name name-cell">
+											<span data-attr-class="'kind-dot kind-' + param.kind"></span>
+											<span class="text">{{param.name}}</span>
+										</div>
+										<div class="cell col-type mono type-cell">
+											<span data-for="token : param.tokens" data-attr-class="'token-' + token.style" data-event-click="editor('open_object', token.text)">{{token.text}}</span>
+										</div>
+										<div class="cell col-flags">
+											<span class="tag" data-if="param.out"><span>out</span></span>
+											<span class="faint" data-if="!param.out">—</span>
+										</div>
+									</div>
+								</div>
+							</div>
+						</div>
+					</div>
+					<div class="virtual-spacer" data-style-height="entries_bottom"></div>
+				</div>
+			</div>
+
+			<div class="contents">
+				<div class="pane-head pane-head-bar" data-if="!has_tab">
+					<div class="pane-title"><span>Package contents</span></div>
+				</div>
+				<div class="list-empty" data-if="!has_tab">Open a package to see its classes, structs, functions and enums.</div>
+
+				<div class="pane-head" data-if="has_tab">
+					<div class="pane-title">
+						<span class="icon icon-13">&#xf466;</span><span class="ellipsis">{{contents_title}}</span>
+					</div>
+					<div class="kind-tabs">
+						<button data-for="kindTab : kind_tabs" data-class-selected="kindTab.selected" data-attrif-disabled="kindTab.count == 0" data-event-click="editor('contents_kind', kindTab.key)">
+							<span>{{kindTab.label}}</span><span class="count">{{kindTab.count}}</span>
+						</button>
+					</div>
+					<div class="search">
+						<span class="icon icon-13 search-icon">&#xf002;</span>
+						<input type="text" class="input input-small" data-attr-placeholder="contents_placeholder" data-value="contents_filter"/>
+					</div>
+				</div>
+
+				<div id="contents-list" class="list" data-if="has_tab">
+					<div class="virtual-spacer" data-style-height="contents_top"></div>
+					<div data-for="row : contents_rows">
+						<div class="row show-all" data-if="row.type == 'show-all'" data-class-selected="row.selected" data-event-click="editor('show_all', contents_kind)">
+							<span class="icon icon-13">&#xf03a;</span><span class="label">{{row.label}}</span><span class="count">{{contents_all_count}}</span>
+						</div>
+						<div class="row group" data-if="row.type == 'group'"><span class="label">{{row.label}}</span></div>
+						<div class="row" data-if="row.type == 'item'" data-class-function="row.function" data-class-empty="row.empty" data-class-selected="row.selected" data-event-click="editor('select_item', contents_kind, row.id)">
+							<span class="label">{{row.label}}</span>
+						</div>
+					</div>
+					<div class="virtual-spacer" data-style-height="contents_bottom"></div>
+				</div>
+			</div>
+		</div>

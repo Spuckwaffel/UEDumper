@@ -1,0 +1,86 @@
+	<div class="layer" data-if="dialog == 'dumpspace-upload'">
+		<div class="shade" data-event-click="close_dialog"></div>
+		<div class="dialog dialog-medium dialog-upload">
+			<div class="dialog-head">
+				<h2>Upload to Dumpspace</h2>
+				<span class="faint">Opens a public pull request, no GitHub account needed</span>
+				<button class="icon-button push-right" data-event-click="close_dialog"><span class="icon icon-15">&#xf00d;</span></button>
+			</div>
+
+			<div class="dialog-body" data-if="dsu_phase == 'form'">
+				<div class="settings-section">
+					<div class="settings-row">
+						<span class="settings-label">Game</span>
+						<input type="text" class="input" autofocus="" placeholder="The game's name, as on its store page" data-value="dsu_game"/>
+					</div>
+					<div class="upload-matches" data-if="dsu_matches.size &gt; 0">
+						<div class="table-row upload-match" data-for="match : dsu_matches" data-event-click="dsu('pick', match.index)">
+							<span class="cell">{{match.name}}</span>
+							<span class="cell faint">{{match.detail}}</span>
+						</div>
+					</div>
+					<div class="status-line upload-game-state" data-if="dsu_game_state != ''">
+						<span class="icon icon-12" data-class-new-game-mark="dsu_new_game">&#xf05a;</span>
+						<span class="muted">{{dsu_game_state}}</span>
+					</div>
+					<div class="settings-row">
+						<span class="settings-label">Engine</span>
+						<select class="select-block mono" data-value="dsu_engine">
+							<option data-for="name : dsu_engines" data-attr-value="name">{{name}}</option>
+						</select>
+					</div>
+					<div class="settings-row">
+						<span class="settings-label">Platform</span>
+						<select class="select-block mono" data-value="dsu_platform">
+							<option data-for="name : dsu_platforms" data-attr-value="name">{{name}}</option>
+						</select>
+					</div>
+					<div class="settings-row">
+						<span class="settings-label">Your name</span>
+						<input type="text" class="input" placeholder="Shown on Dumpspace as the uploader" data-value="dsu_uploader"/>
+					</div>
+					<div class="settings-row" data-if="dsu_show_image">
+						<span class="settings-label">Image</span>
+						<span class="upload-image mono" data-class-faint="dsu_image == ''">{{dsu_image == '' ? 'A JPEG for the thumbnail' : dsu_image}}</span>
+						<button class="button" data-event-click="dsu('image')"><span class="icon icon-13">&#xf03e;</span><span>Choose…</span></button>
+					</div>
+					<div class="status-line error-text" data-if="dsu_image_error != ''"><span>{{dsu_image_error}}</span></div>
+				</div>
+
+				<div class="settings-section">
+					<h3><span class="icon icon-13">&#xf15b;</span><span>Files</span><span class="faint small">From the project's Dumpspace folder</span></h3>
+					<div class="settings-row" data-for="file : dsu_files">
+						<span class="settings-label mono">{{file.name}}</span>
+						<span class="faint mono">{{file.size}}</span>
+						<label class="checkbox push-right" data-if="file.optional"><input type="checkbox" data-checked="file.included"/><span>Include</span></label>
+					</div>
+					<div class="status-line error-text" data-if="dsu_files_error != ''"><span>{{dsu_files_error}}</span></div>
+				</div>
+			</div>
+
+			<div class="dialog-body" data-if="dsu_phase != 'form'">
+				<div class="status-line upload-step">
+					<div class="spinner" data-if="dsu_phase == 'upload'"></div>
+					<span class="icon icon-15" data-if="dsu_phase == 'done' &amp;&amp; !dsu_failed">&#xf058;</span>
+					<span class="icon icon-15 error-icon" data-if="dsu_phase == 'done' &amp;&amp; dsu_failed">&#xf057;</span>
+					<h3>{{dsu_step}}</h3>
+				</div>
+				<div class="upload-message" data-if="dsu_message != ''">{{dsu_message}}</div>
+				<div class="settings-row" data-if="dsu_pr_url != ''">
+					<span class="settings-label">Pull request</span>
+					<span class="link mono" data-event-click="dsu('open_pr')">{{dsu_pr_url}}</span>
+					<button class="icon-button icon-button-small" title="Copy the link" data-event-click="dsu('copy_pr')"><span class="icon icon-12">&#xf0c5;</span></button>
+				</div>
+			</div>
+
+			<div class="dialog-foot">
+				<span class="error-text push-left">{{dsu_phase == 'form' ? dsu_form_error : ''}}</span>
+				<button class="button" data-event-click="close_dialog"><span>Close</span></button>
+				<button class="button button-primary" data-if="dsu_phase == 'form'" data-attrif-disabled="dsu_files_error != ''" data-event-click="dsu('upload')">
+					<span class="icon">&#xf093;</span><span>Upload</span>
+				</button>
+				<button class="button" data-if="dsu_phase == 'upload'" data-event-click="dsu('cancel')"><span>Cancel upload</span></button>
+				<button class="button" data-if="dsu_phase == 'done'" data-event-click="dsu('again')"><span>Upload again</span></button>
+			</div>
+		</div>
+	</div>
