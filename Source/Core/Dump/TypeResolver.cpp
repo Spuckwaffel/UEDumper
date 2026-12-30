@@ -169,6 +169,11 @@ namespace
 			break;
 		}
 
+		case PropertyKind::SetProperty:
+			if (property.As<SetProperty>().ElementProperty())
+				return FieldType(true, kind, TypeResolver::TypeName(property), TypeResolver::SubTypes(property));
+			break;
+
 		case PropertyKind::InterfaceProperty:
 			if (property.As<InterfaceProperty>().InterfaceClass())
 				return FieldType(true, kind, TypeResolver::TypeName(property), TypeResolver::SubTypes(property));
