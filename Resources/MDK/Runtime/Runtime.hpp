@@ -397,7 +397,13 @@ namespace MDKRuntime
 		if (const auto cached = names.find(index); cached != names.end())
 			return cached->second;
 
-		auto name = MDKLayout::namePoolKind == MDKLayout::NamePoolKind::Pool ? Detail::ReadPoolEntry(index) : Detail::ReadLegacyEntry(index);
+		std::string name;
+
+		if constexpr (MDKDecryption::hasResolveHook)
+			name = MDKDecryption::GNamesResolve(index);
+
+		if (name.empty())
+			name = MDKLayout::namePoolKind == MDKLayout::NamePoolKind::Pool ? Detail::ReadPoolEntry(index) : Detail::ReadLegacyEntry(index);
 
 		return names.emplace(index, std::move(name)).first->second;
 	}

@@ -223,6 +223,14 @@ end
 function MDK.resolveName(index)
     local name = names[index]
 
+    if not name and Decryption.GNamesResolve then
+        name = Decryption.GNamesResolve(index + 0ULL)
+
+        if name == "" then
+            name = nil
+        end
+    end
+
     if not name then
         name = Layout.namePoolKind == "pool" and readPoolEntry(index) or Layout.namePoolKind ~= "pool" and readLegacyEntry(index) or ""
         names[index] = name

@@ -1,13 +1,12 @@
 #include "Core/Lua/DecryptionDialect.hpp"
 
-#include <array>
 #include <format>
 
 namespace DecryptionTranslator
 {
 	namespace
 	{
-		constexpr std::array<std::string_view, 40> reservedNames{
+		constexpr std::string_view reservedNames[]{
 			"bit",
 			"ffi",
 			"Script",
@@ -18,6 +17,7 @@ namespace DecryptionTranslator
 			"tonumber",
 			"BasicTable",
 			"CreateTable",
+			"CreateKeyedTable",
 			"InitializeScript",
 			"Signed",
 			"Whole",
@@ -47,6 +47,11 @@ namespace DecryptionTranslator
 			"TextPart",
 			"TextCharacters",
 			"JoinText",
+			"PaddedText",
+			"FormatInteger",
+			"FormatText",
+			"QuoteText",
+			"ReadText",
 			"goto",
 		};
 
@@ -70,6 +75,10 @@ local BasicTable = {}
 BasicTable.__index = BasicTable
 
 local function tableKey(key)
+    if type(key) == "string" then
+        return "s" .. key
+    end
+
     local number = tonumber(key)
 
     return number < 2 ^ 53 and number or tostring(key)
@@ -77,10 +86,21 @@ end
 
 local function CreateTable(missing, ...)
     local values = { ... }
-    local created = setmetatable({ entries = {}, count = #values, missing = missing }, BasicTable)
+    local created = setmetatable({ entries = {}, keys = {}, count = #values, missing = missing }, BasicTable)
 
     for index, value in ipairs(values) do
         created.entries[index] = value
+        created.keys[index] = Whole(index)
+    end
+
+    return created
+end
+
+local function CreateKeyedTable(missing, entries)
+    local created = CreateTable(missing)
+
+    for _, entry in ipairs(entries) do
+        created:Set(entry[1], entry[2])
     end
 
     return created
@@ -111,21 +131,57 @@ function BasicTable:Length()
 end
 
 function BasicTable:Set(key, value)
-    key = tableKey(key)
+    local converted = tableKey(key)
 
-    if self.entries[key] == nil then
+    if self.entries[converted] == nil then
         self.count = self.count + 1
     end
 
-    self.entries[key] = value
+    self.entries[converted] = value
+    self.keys[converted] = key
 end
 
 function BasicTable:Erase(key)
-    key = tableKey(key)
+    local converted = tableKey(key)
 
-    if self.entries[key] ~= nil then
+    if self.entries[converted] ~= nil then
         self.count = self.count - 1
-        self.entries[key] = nil
+        self.entries[converted] = nil
+        self.keys[converted] = nil
+    end
+end
+
+function BasicTable:Pairs()
+    local snapshot = {}
+
+    for converted, value in pairs(self.entries) do
+        snapshot[#snapshot + 1] = { self.keys[converted], value }
+    end
+
+    local index = 0
+
+    return function()
+        index = index + 1
+
+        local entry = snapshot[index]
+
+        if entry then
+            return entry[1], entry[2]
+        end
+    end
+end
+
+function BasicTable:Sequence()
+    local key = 0
+
+    return function()
+        key = key + 1
+
+        local value = self.entries[key]
+
+        if value ~= nil then
+            return Whole(key), value
+        end
     end
 end
 
@@ -261,6 +317,140 @@ end
 local function JoinText(parts, separator)
     return table.concat(parts.entries, separator, 1, tonumber(parts:Length()))
 end
+
+local function PaddedText(text, flags, width)
+    width = tonumber(width)
+
+    if #text >= width then
+        return text
+    end
+
+    local padding = string.rep(" ", width - #text)
+
+    return band(flags, 1) ~= 0 and text .. padding or padding .. text
+end
+
+local function FormatInteger(value, flags, width, precision, conversion)
+    conversion = string.char(tonumber(conversion))
+
+    if conversion == "c" then
+        return PaddedText(string.char(tonumber(band(value, 0xFF))), flags, width)
+    end
+
+    local isSigned = conversion == "d" or conversion == "i"
+    local isNegative = isSigned and Signed(value) < 0
+    local base = conversion == "o" and 8ULL or (conversion == "x" or conversion == "X") and 16ULL or 10ULL
+    local characters = conversion == "X" and "0123456789ABCDEF" or "0123456789abcdef"
+    local magnitude = isNegative and 0ULL - value or value + 0ULL
+    local digits = ""
+
+    while magnitude ~= 0 do
+        local digit = tonumber(magnitude % base)
+
+        digits = characters:sub(digit + 1, digit + 1) .. digits
+        magnitude = magnitude / base
+    end
+
+    if digits == "" and precision ~= 0 then
+        digits = "0"
+    end
+
+    if precision ~= 0xFFFFFFFFFFFFFFFFULL and #digits < precision then
+        digits = string.rep("0", tonumber(precision) - #digits) .. digits
+    end
+
+    if band(flags, 16) ~= 0 and base == 8 and digits:sub(1, 1) ~= "0" then
+        digits = "0" .. digits
+    end
+
+    local prefix = isNegative and "-" or (isSigned and band(flags, 4) ~= 0) and "+" or (isSigned and band(flags, 8) ~= 0) and " " or ""
+
+    if band(flags, 16) ~= 0 and base == 16 and value ~= 0 then
+        prefix = prefix .. (conversion == "X" and "0X" or "0x")
+    end
+
+    local padsWithZeros = band(flags, 2) ~= 0 and band(flags, 1) == 0 and precision == 0xFFFFFFFFFFFFFFFFULL
+    local length = #prefix + #digits
+
+    if padsWithZeros and length < width then
+        digits = string.rep("0", tonumber(width) - length) .. digits
+    end
+
+    return PaddedText(prefix .. digits, flags, width)
+end
+
+local function FormatText(text, flags, width, precision)
+    if precision < #text then
+        text = text:sub(1, tonumber(precision))
+    end
+
+    return PaddedText(text, flags, width)
+end
+
+local function QuoteText(text)
+    local parts = { "\"" }
+
+    for index = 1, #text do
+        local byte = text:byte(index)
+        local nextByte = text:byte(index + 1)
+        local nextIsDigit = nextByte ~= nil and nextByte >= 48 and nextByte <= 57
+
+        if byte == 34 or byte == 92 or byte == 10 then
+            parts[#parts + 1] = "\\" .. string.char(byte)
+        elseif byte < 32 or byte == 127 then
+            parts[#parts + 1] = nextIsDigit and string.format("\\%03d", byte) or "\\" .. byte
+        else
+            parts[#parts + 1] = string.char(byte)
+        end
+    end
+
+    parts[#parts + 1] = "\""
+
+    return table.concat(parts)
+end
+
+local function ReadText(address, maximum, wide)
+    local size = wide and 2 or 1
+    local units = {}
+
+    for index = 0, tonumber(maximum) - 1 do
+        local bytes = Memory.readBytes(tonumber(address + index * size), size)
+        local unit = bytes[0] + (wide and bytes[1] * 256 or 0)
+
+        if unit == 0 then
+            break
+        end
+
+        units[#units + 1] = unit
+    end
+
+    local characters = {}
+    local index = 1
+
+    while index <= #units do
+        local codePoint = units[index]
+        local nextUnit = units[index + 1]
+
+        if wide and codePoint >= 0xD800 and codePoint <= 0xDBFF and nextUnit and nextUnit >= 0xDC00 and nextUnit <= 0xDFFF then
+            codePoint = 0x10000 + (codePoint - 0xD800) * 0x400 + (nextUnit - 0xDC00)
+            index = index + 1
+        end
+
+        if not wide or codePoint < 0x80 then
+            characters[#characters + 1] = string.char(codePoint)
+        elseif codePoint < 0x800 then
+            characters[#characters + 1] = string.char(0xC0 + math.floor(codePoint / 0x40), 0x80 + codePoint % 0x40)
+        elseif codePoint < 0x10000 then
+            characters[#characters + 1] = string.char(0xE0 + math.floor(codePoint / 0x1000), 0x80 + math.floor(codePoint / 0x40) % 0x40, 0x80 + codePoint % 0x40)
+        else
+            characters[#characters + 1] = string.char(0xF0 + math.floor(codePoint / 0x40000), 0x80 + math.floor(codePoint / 0x1000) % 0x40, 0x80 + math.floor(codePoint / 0x40) % 0x40, 0x80 + codePoint % 0x40)
+        end
+
+        index = index + 1
+    end
+
+    return table.concat(characters)
+end
 )";
 
 		class Lua final : public Dialect
@@ -268,7 +458,7 @@ end
 		public:
 			[[nodiscard]] std::span<const std::string_view> ReservedNames() const override { return reservedNames; }
 
-			[[nodiscard]] std::string TypeName(Type) const override { return {}; }
+			[[nodiscard]] std::string TypeName(const ValueType&) const override { return {}; }
 
 			[[nodiscard]] std::string Integer(const std::string& text) const override { return text + "ULL"; }
 
@@ -289,7 +479,31 @@ end
 				return std::format("\"{}\"", escaped);
 			}
 
-			[[nodiscard]] std::string Table(const Type type, const std::string& elements) const override { return std::format("CreateTable({}{}{})", type == Type::TextTable ? "\"\"" : "0ULL", elements.empty() ? "" : ", ", elements); }
+			[[nodiscard]] std::string Table(const ValueType& type, const std::string& elements) const override { return std::format("CreateTable({}{}{})", DefaultValue(type.Element()), elements.empty() ? "" : ", ", elements); }
+
+			[[nodiscard]] std::string KeyedTable(const ValueType& type, const std::vector<std::pair<std::string, std::string>>& entries) const override
+			{
+				std::string pairs;
+
+				for (const auto& [key, value] : entries)
+					pairs += std::format("{}{{ {}, {} }}", pairs.empty() ? "" : ", ", key, value);
+
+				return std::format("CreateKeyedTable({}, {{ {} }})", DefaultValue(type.Element()), pairs);
+			}
+
+			[[nodiscard]] std::string Record(const ValueType& type, const std::vector<std::string>& values) const override
+			{
+				std::string fields;
+
+				for (size_t index = 0; index < values.size(); index++)
+					fields += std::format("{}{} = {}", index ? ", " : "", type.fields[index], values[index]);
+
+				return std::format("{{ {} }}", fields);
+			}
+
+			[[nodiscard]] std::string RecordDefinition(const ValueType&) const override { return {}; }
+
+			[[nodiscard]] std::string Null(const ValueType&) const override { return "nil"; }
 
 			[[nodiscard]] std::string Place(const Variable& variable) const override { return (variable.isShared || variable.isConstant ? "Script." : "") + variable.code; }
 
@@ -306,6 +520,10 @@ end
 			[[nodiscard]] std::string TableLength(const std::string& table) const override { return table + ":Length()"; }
 
 			[[nodiscard]] std::string TextLength(const std::string& text) const override { return std::format("Whole(#{})", text); }
+
+			[[nodiscard]] std::string Field(const std::string& record, const std::string& field) const override { return std::format("{}.{}", record, field); }
+
+			[[nodiscard]] std::string Present(const std::string& handle) const override { return std::format("({} ~= nil)", handle); }
 
 			[[nodiscard]] std::string Negated(const std::string& value, bool) const override { return std::format("(0ULL - {})", value); }
 
@@ -332,10 +550,13 @@ end
 
 			[[nodiscard]] std::string Logical(const bool isAnd, const std::string& left, const std::string& right) const override { return std::format("({} {} {})", left, isAnd ? "and" : "or", right); }
 
-			[[nodiscard]] std::string Chosen(const Type type, const std::string& condition, const std::string& whenTrue, const std::string& whenFalse) const override
+			[[nodiscard]] std::string Chosen(const ValueType& type, const std::string& condition, const std::string& whenTrue, const std::string& whenFalse) const override
 			{
-				if (type == Type::Boolean)
+				if (type.kind == Type::Boolean)
 					return std::format("(({0} and {1}) or (not {0} and {2}))", condition, whenTrue, whenFalse);
+
+				if (type.IsHandle())
+					return std::format("(function() if {} then return {} end return {} end)()", condition, whenTrue, whenFalse);
 
 				return std::format("({} and {} or {})", condition, whenTrue, whenFalse);
 			}
@@ -358,7 +579,7 @@ end
 
 			[[nodiscard]] std::string FunctionName(const std::string& name) const override { return "Script." + name; }
 
-			[[nodiscard]] std::string Function(const std::string& name, const std::vector<Parameter>& parameters, const std::vector<Type>&, const std::string& body) const override
+			[[nodiscard]] std::string Function(const std::string& name, const std::vector<Parameter>& parameters, const std::vector<ValueType>&, const std::string& body) const override
 			{
 				std::string signature;
 
@@ -380,6 +601,8 @@ end
 
 			[[nodiscard]] std::string EntryErased(const std::string& table, const std::string& key) const override { return std::format("{}:Erase({})", table, key); }
 
+			[[nodiscard]] std::string FieldAssigned(const std::string& record, const std::string& field, const std::string& value) const override { return std::format("{}.{} = {}", record, field, value); }
+
 			[[nodiscard]] std::string Evaluated(const std::string& code) const override { return std::format("local _ = {}", code); }
 
 			[[nodiscard]] std::string If(const std::string& indent, const std::string& condition) const override { return std::format("{}if {} then\n", indent, condition); }
@@ -393,6 +616,11 @@ end
 			[[nodiscard]] std::string For(const std::string& indent, const Loop& loop) const override
 			{
 				return std::format("{0}for {1}_number = Number({2}), Number({3}), {4} do\n{0}\tlocal {1} = Whole({1}_number)\n", indent, loop.variable, loop.start, loop.limit, loop.step);
+			}
+
+			[[nodiscard]] std::string ForEach(const std::string& indent, const Iteration& iteration) const override
+			{
+				return std::format("{}for {}, {} in {}:{}() do\n", indent, iteration.key, iteration.value, iteration.table, iteration.isOrdered ? "Sequence" : "Pairs");
 			}
 
 			[[nodiscard]] std::string Do(const std::string& indent) const override { return indent + "do\n"; }
@@ -414,11 +642,11 @@ end
 				return std::format("do return {} end", joined);
 			}
 
-			[[nodiscard]] std::string ReturnDefault(const std::vector<Type>& types) const override
+			[[nodiscard]] std::string ReturnDefault(const std::vector<ValueType>& types) const override
 			{
 				std::vector<std::string> values;
 
-				for (const auto type : types)
+				for (const auto& type : types)
 					values.push_back(DefaultValue(type));
 
 				return Return(values);
@@ -427,14 +655,15 @@ end
 			[[nodiscard]] std::string_view HelperFunctions() const override { return helperFunctions; }
 
 		private:
-			[[nodiscard]] std::string DefaultValue(const Type type) const
+			[[nodiscard]] std::string DefaultValue(const ValueType& type) const
 			{
-				switch (type)
+				switch (type.kind)
 				{
-				case Type::Integer: return "0ULL";
 				case Type::Boolean: return "false";
 				case Type::Text: return "\"\"";
-				default: return Table(type, {});
+				case Type::Table:
+				case Type::Record: return "nil";
+				default: return "0ULL";
 				}
 			}
 

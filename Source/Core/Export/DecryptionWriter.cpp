@@ -46,6 +46,7 @@ namespace DecryptionWriter
 		Plan plan;
 		plan.characterFunction = hookFunction(Decryption::characterHookName);
 		plan.entryFunction = hookFunction(Decryption::nameEntryHook);
+		plan.resolveFunction = hookFunction(Decryption::resolveHookName);
 		plan.hasItemAddressHook = !hookFunction("GObjects.ItemAddress").empty();
 
 		for (const auto pointName : Decryption::pointNames)
@@ -77,7 +78,7 @@ namespace DecryptionWriter
 
 		for (const auto& hook : decryption.hooks)
 		{
-			if (!hook.starts_with("FName.") && !std::ranges::contains(Decryption::pointNames, hook))
+			if (!hook.starts_with("FName.") && !std::ranges::contains(Decryption::pointNames, hook) && hook != Decryption::resolveHookName)
 				memberNames.insert(hook);
 		}
 
@@ -112,7 +113,8 @@ namespace DecryptionWriter
 
 		stream << "namespace " << target.namespaceName << "\n{\n";
 		stream << std::format("\tconstexpr bool hasCharacterHook = {};\n", !plan.characterFunction.empty());
-		stream << std::format("\tconstexpr bool hasItemAddressHook = {};\n\n", plan.hasItemAddressHook);
+		stream << std::format("\tconstexpr bool hasItemAddressHook = {};\n", plan.hasItemAddressHook);
+		stream << std::format("\tconstexpr bool hasResolveHook = {};\n\n", !plan.resolveFunction.empty());
 
 		stream << "\tinline void Initialize()\n\t{\n";
 		if (!decryption.source.empty())
@@ -128,6 +130,10 @@ namespace DecryptionWriter
 
 		stream << "\n\tinline std::string FNameEntry(std::string bytes, [[maybe_unused]] const uint64_t index)\n\t{\n";
 		stream << (!plan.entryFunction.empty() ? std::format("\t\treturn Script::{}(std::move(bytes), index);\n", plan.entryFunction) : "\t\treturn bytes;\n");
+		stream << "\t}\n";
+
+		stream << "\n\tinline std::string GNamesResolve([[maybe_unused]] const uint64_t index)\n\t{\n";
+		stream << (!plan.resolveFunction.empty() ? std::format("\t\treturn Script::{}(index);\n", plan.resolveFunction) : "\t\treturn {};\n");
 		stream << "\t}\n";
 
 		std::string fieldCode;

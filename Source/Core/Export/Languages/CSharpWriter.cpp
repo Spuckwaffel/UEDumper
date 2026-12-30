@@ -477,7 +477,8 @@ namespace Languages
 				stream << "using static Unreal.DecryptionHelpers;\n\n";
 
 			stream << "namespace Unreal;\n\n/// <summary>Without a decryption script, every function returns its value unchanged.</summary>\npublic static class Decryption\n{\n";
-			stream << std::format("    public static readonly bool HasCharacterHook = {};\n\n    public static readonly bool HasItemAddressHook = {};\n\n", !plan.characterFunction.empty(), plan.hasItemAddressHook);
+			stream << std::format("    public static readonly bool HasCharacterHook = {};\n\n    public static readonly bool HasItemAddressHook = {};\n\n    public static readonly bool HasResolveHook = {};\n\n",
+				!plan.characterFunction.empty(), plan.hasItemAddressHook, !plan.resolveFunction.empty());
 			stream << std::format(
 				"    /// <summary>Names stay encrypted until they become text, because their number doesn't fit into an FName.</summary>\n    public static readonly bool DecryptsNamesLate = {};\n\n", decryption.DecryptsNamesLate());
 			stream << std::format("    public static void Initialize()\n    {{\n{}    }}\n\n", hasScript ? "        DecryptionScript.InitializeScript();\n" : "");
@@ -502,6 +503,7 @@ namespace Languages
 				plan.characterFunction.empty() ? "character" : std::format("DecryptionScript.{}(character, position, length, wide)", plan.characterFunction));
 
 			stream << std::format("    public static byte[] FNameEntry(byte[] bytes, ulong index) => {};\n\n", plan.entryFunction.empty() ? "bytes" : std::format("DecryptionScript.{}(bytes, index)", plan.entryFunction));
+			stream << std::format("    public static byte[] GNamesResolve(ulong index) => {};\n\n", plan.resolveFunction.empty() ? "Array.Empty<byte>()" : std::format("DecryptionScript.{}(index)", plan.resolveFunction));
 			stream << std::format("    public static void Name(Span<byte> data, ulong address) => Element.Decrypt(data, 0, {}, address, FNameRecord);\n\n", std::min(decryption.nameSize, 8));
 			stream << "    public static ulong FNameRecord(ulong value, ulong address)\n    {\n        var record = value;\n";
 

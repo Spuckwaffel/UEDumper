@@ -241,7 +241,14 @@ impl Runtime {
             return name.clone();
         }
 
-        let name = if NAME_POOL_KIND == "pool" { self.read_pool_entry(index) } else { self.read_legacy_entry(index) };
+        let resolved = if decryption::HAS_RESOLVE_HOOK { String::from_utf8_lossy(&decryption::GNamesResolve(index as u64)).into_owned() } else { String::new() };
+        let name = if !resolved.is_empty() {
+            resolved
+        } else if NAME_POOL_KIND == "pool" {
+            self.read_pool_entry(index)
+        } else {
+            self.read_legacy_entry(index)
+        };
         self.names.borrow_mut().insert(index, name.clone());
 
         name

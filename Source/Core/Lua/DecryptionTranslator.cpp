@@ -8,6 +8,7 @@
 #include <format>
 #include <functional>
 #include <map>
+#include <optional>
 #include <set>
 #include <sstream>
 #include <stdexcept>
@@ -28,10 +29,29 @@ namespace DecryptionTranslator
 
 		constexpr std::string_view defaultReturnMark = "\x01return\x01";
 
+		constexpr int maximumPasses = 32;
+
+		constexpr uint64_t formatLeft = 1;
+
+		constexpr uint64_t formatZero = 2;
+
+		constexpr uint64_t formatPlus = 4;
+
+		constexpr uint64_t formatSpace = 8;
+
+		constexpr uint64_t formatAlternate = 16;
+
+		struct Inference
+		{
+			std::map<const void*, ValueType> learned;
+			bool isStrict = false;
+			bool hasChanged = false;
+		};
+
 		struct Value
 		{
 			std::string code;
-			std::vector<Type> types;
+			std::vector<ValueType> types;
 			std::string presenceCode;
 			bool isConstant = false;
 			std::string literal;
@@ -40,7 +60,19 @@ namespace DecryptionTranslator
 
 			[[nodiscard]] const std::string& Place() const { return place.empty() ? code : place; }
 
-			[[nodiscard]] Type Single() const { return types.empty() ? Type::Nil : types.front(); }
+			[[nodiscard]] const ValueType& Single() const
+			{
+				static const ValueType nil(Type::Nil);
+
+				return types.empty() ? nil : types.front();
+			}
+		};
+
+		struct FunctionEntry
+		{
+			int64_t integerKey = 0;
+			std::string textKey;
+			std::string code;
 		};
 
 		struct Symbol
@@ -49,16 +81,22 @@ namespace DecryptionTranslator
 			{
 				Variable,
 				Function,
+				FunctionTable,
 				Builtin,
 				Module,
 			};
 
 			Kind kind = Kind::Variable;
-			Type type = Type::Integer;
+			ValueType type = Type::Integer;
 			std::string code;
 			std::string builtin;
-			std::vector<Type> returns;
-			std::vector<Type> parameterTypes;
+			std::vector<ValueType> returns;
+			std::vector<ValueType> parameterTypes;
+			std::vector<std::vector<const void*>> parameterKeys;
+			std::vector<FunctionEntry> entries;
+			ValueType keyType = Type::Integer;
+			const void* learnKey = nullptr;
+			std::string presence;
 			bool returnsKnown = true;
 			bool isConstant = false;
 			bool isShared = false;
@@ -70,26 +108,136 @@ namespace DecryptionTranslator
 			TranslationError(const int line, const std::string& message) : std::runtime_error(std::format("line {}: {}", line, message)) {}
 		};
 
-		bool IsTable(const Type type)
+		bool HasUnknown(const ValueType& type)
 		{
-			return type == Type::Table || type == Type::TextTable;
+			return type.kind == Type::Unknown || std::ranges::any_of(type.parts, HasUnknown);
 		}
 
-		Type ElementType(const Type tableType)
+		bool IsEmptyTable(const ValueType& type)
 		{
-			return tableType == Type::TextTable ? Type::Text : Type::Integer;
+			return type.kind == Type::Table && type.Key().kind == Type::Unknown && type.Element().kind == Type::Unknown;
 		}
 
-		std::string DescribeType(const Type type)
+		bool MayBe(const ValueType& type, const Type kind)
 		{
-			switch (type)
+			return type.kind == kind || type.kind == Type::Unknown;
+		}
+
+		bool Compatible(const ValueType& left, const ValueType& right)
+		{
+			if (left.kind == Type::Unknown || right.kind == Type::Unknown)
+				return true;
+
+			if ((IsEmptyTable(left) && right.kind == Type::Record) || (IsEmptyTable(right) && left.kind == Type::Record))
+				return true;
+
+			if (left.kind != right.kind || left.fields != right.fields || left.parts.size() != right.parts.size())
+				return false;
+
+			for (size_t index = 0; index < left.parts.size(); index++)
+			{
+				if (!Compatible(left.parts[index], right.parts[index]))
+					return false;
+			}
+
+			return true;
+		}
+
+		ValueType Merge(const ValueType& known, const ValueType& other)
+		{
+			if (known.kind == Type::Unknown)
+				return other;
+
+			if (other.kind == Type::Unknown)
+				return known;
+
+			if (IsEmptyTable(known) && other.kind == Type::Record)
+				return other;
+
+			if (known.kind != other.kind)
+				return known;
+
+			auto merged = known;
+
+			if (known.kind == Type::Table)
+			{
+				merged.parts = { Merge(known.Key(), other.Key()), Merge(known.Element(), other.Element()) };
+				return merged;
+			}
+
+			if (known.kind != Type::Record)
+				return merged;
+
+			for (size_t index = 0; index < other.fields.size(); index++)
+			{
+				const auto found = std::ranges::find(merged.fields, other.fields[index]);
+
+				if (found == merged.fields.end())
+				{
+					merged.fields.push_back(other.fields[index]);
+					merged.parts.push_back(other.parts[index]);
+					continue;
+				}
+
+				auto& part = merged.parts[static_cast<size_t>(found - merged.fields.begin())];
+				part = Merge(part, other.parts[index]);
+			}
+
+			return merged;
+		}
+
+		ValueType Concrete(const ValueType& type, const bool holdsText = false)
+		{
+			if (type.kind == Type::Unknown)
+				return Type::Integer;
+
+			auto concrete = type;
+
+			if (type.kind == Type::Table)
+			{
+				concrete.parts = { Concrete(type.Key()), type.Element().kind == Type::Unknown && holdsText ? ValueType(Type::Text) : Concrete(type.Element()) };
+				return concrete;
+			}
+
+			for (auto& part : concrete.parts)
+				part = Concrete(part);
+
+			return concrete;
+		}
+
+		ValueType RecordWith(const std::string& field, const ValueType& type)
+		{
+			ValueType record(Type::Record);
+			record.fields = { field };
+			record.parts = { type };
+
+			return record;
+		}
+
+		std::string DescribeType(const ValueType& type)
+		{
+			switch (type.kind)
 			{
 			case Type::Integer: return "an integer";
 			case Type::Boolean: return "a boolean";
 			case Type::Text: return "a string";
-			case Type::Table: return "a table";
-			case Type::TextTable: return "a table of strings";
 			case Type::Nil: return "nil";
+			case Type::Unknown: return "a value of unknown kind";
+			case Type::Table:
+				if (type.Element().kind == Type::Text)
+					return "a table of strings";
+
+				return type.Key().kind == Type::Text ? "a table with string keys" : "a table";
+
+			case Type::Record:
+			{
+				std::string fields;
+
+				for (const auto& field : type.fields)
+					fields += (fields.empty() ? "" : ", ") + field;
+
+				return std::format("a table with the fields {}", fields);
+			}
 			}
 
 			return "nil";
@@ -148,7 +296,9 @@ namespace DecryptionTranslator
 			if (expression.function && AnyExpression(expression.function->blocks.front(), matches))
 				return true;
 
-			return std::ranges::any_of(expression.operands, [&matches](const auto& operand) { return AnyExpression(*operand, matches); });
+			const auto matchesOperand = [&matches](const auto& operand) { return operand && AnyExpression(*operand, matches); };
+
+			return std::ranges::any_of(expression.operands, matchesOperand) || std::ranges::any_of(expression.keys, matchesOperand);
 		}
 
 		bool AnyExpression(const Block& block, const ExpressionPredicate& matches)
@@ -165,6 +315,28 @@ namespace DecryptionTranslator
 			}
 
 			return false;
+		}
+
+		void VisitStatements(const Block& block, const std::function<void(const Statement&)>& visit)
+		{
+			for (const auto& statement : block)
+			{
+				visit(*statement);
+
+				for (const auto& nested : statement->blocks)
+					VisitStatements(nested, visit);
+
+				for (const auto& value : statement->values)
+				{
+					AnyExpression(*value, [&visit](const Expression& expression)
+					{
+						if (expression.function)
+							VisitStatements(expression.function->blocks.front(), visit);
+
+						return false;
+					});
+				}
+			}
 		}
 
 		bool IsName(const Expression& expression, const std::string& name)
@@ -261,36 +433,134 @@ namespace DecryptionTranslator
 
 		void CollectAssignedNames(const Block& block, std::set<std::string>& assignedNames)
 		{
-			for (const auto& statement : block)
+			VisitStatements(block, [&assignedNames](const Statement& statement)
 			{
-				if (statement->kind == StatementKind::Assign)
+				if (statement.kind != StatementKind::Assign)
+					return;
+
+				for (const auto& target : statement.targets)
 				{
-					for (const auto& target : statement->targets)
+					if (target->kind == ExpressionKind::Name)
+						assignedNames.insert(target->text);
+				}
+			});
+		}
+
+		void CollectConditionNames(const Expression& condition, std::set<std::string>& names)
+		{
+			if (condition.kind == ExpressionKind::Name)
+				names.insert(condition.text);
+
+			if (condition.kind == ExpressionKind::Unary && condition.text == "not")
+				CollectConditionNames(*condition.operands.front(), names);
+
+			if (condition.kind == ExpressionKind::Binary && (condition.text == "and" || condition.text == "or"))
+			{
+				CollectConditionNames(*condition.operands[0], names);
+				CollectConditionNames(*condition.operands[1], names);
+			}
+		}
+
+		void CollectNilNames(const Block& block, std::set<std::string>& presenceNames, std::set<std::string>& nilNames)
+		{
+			const auto addName = [](const Expression& expression, std::set<std::string>& names)
+			{
+				if (expression.kind == ExpressionKind::Name)
+					names.insert(expression.text);
+			};
+
+			VisitStatements(block, [&](const Statement& statement)
+			{
+				if (statement.kind == StatementKind::If || statement.kind == StatementKind::While)
+				{
+					for (const auto& condition : statement.values)
+						CollectConditionNames(*condition, presenceNames);
+				}
+
+				if (statement.kind == StatementKind::Local)
+				{
+					for (size_t index = 0; index < statement.names.size(); index++)
 					{
-						if (target->kind == ExpressionKind::Name)
-							assignedNames.insert(target->text);
+						const bool hasValue = index < statement.values.size() || (statement.values.size() == 1 && statement.values.front()->kind == ExpressionKind::Call);
+
+						if (!hasValue || (index < statement.values.size() && statement.values[index]->kind == ExpressionKind::Nil))
+							nilNames.insert(statement.names[index]);
 					}
 				}
 
-				for (const auto& nested : statement->blocks)
-					CollectAssignedNames(nested, assignedNames);
+				if (statement.kind == StatementKind::Assign && statement.targets.size() == 1 && statement.values.size() == 1 && statement.values.front()->kind == ExpressionKind::Nil)
+					addName(*statement.targets.front(), nilNames);
 
-				for (const auto& value : statement->values)
+				for (const auto* expressions : { &statement.values, &statement.targets })
 				{
-					if (value->kind == ExpressionKind::Function)
-						CollectAssignedNames(value->function->blocks.front(), assignedNames);
+					for (const auto& expression : *expressions)
+					{
+						AnyExpression(*expression, [&](const Expression& part)
+						{
+							if (part.kind == ExpressionKind::Unary && part.text == "not")
+								CollectConditionNames(*part.operands.front(), presenceNames);
+
+							const auto& left = part.operands.empty() ? part : *part.operands.front();
+							const bool leftIsAnd = left.kind == ExpressionKind::Binary && left.text == "and";
+
+							if (part.kind == ExpressionKind::Binary && part.text == "and")
+								CollectConditionNames(left, presenceNames);
+
+							if (part.kind == ExpressionKind::Binary && part.text == "or")
+								CollectConditionNames(leftIsAnd ? *left.operands.front() : left, presenceNames);
+
+							if (part.kind == ExpressionKind::Binary && (part.text == "==" || part.text == "~="))
+							{
+								if (part.operands[0]->kind == ExpressionKind::Nil)
+									addName(*part.operands[1], nilNames);
+
+								if (part.operands[1]->kind == ExpressionKind::Nil)
+									addName(*part.operands[0], nilNames);
+							}
+
+							return false;
+						});
+					}
 				}
+			});
+		}
+
+		bool IsLiteralInteger(const Expression& expression, int64_t& value)
+		{
+			if (expression.kind == ExpressionKind::Integer)
+			{
+				value = expression.integer;
+				return true;
 			}
+
+			if (expression.kind == ExpressionKind::Unary && expression.text == "-" && expression.operands.front()->kind == ExpressionKind::Integer)
+			{
+				value = -expression.operands.front()->integer;
+				return true;
+			}
+
+			return false;
+		}
+
+		std::string IdentifierPart(const std::string& text)
+		{
+			std::string identifier;
+
+			for (const char character : text)
+				identifier += (character >= 'a' && character <= 'z') || (character >= 'A' && character <= 'Z') || (character >= '0' && character <= '9') ? character : '_';
+
+			return identifier;
 		}
 
 		class Translator
 		{
 		public:
-			explicit Translator(const Options& options) : options(options), dialect(DialectOf(options.language)), pointerSize(options.pointerSize) {}
+			Translator(const Options& options, Inference& inference) : options(options), dialect(DialectOf(options.language)), inference(inference), pointerSize(options.pointerSize) {}
 
 			Code Run(const Block& chunk)
 			{
 				CollectAssignedNames(chunk, assignedNames);
+				CollectNilNames(chunk, presenceNames, nilNames);
 
 				scopes.emplace_back();
 				currentBody = &chunk;
@@ -309,29 +579,55 @@ namespace DecryptionTranslator
 						TranslateTopLevel(*statement);
 				}
 
+				std::string recordCode;
+
+				for (const auto& record : records)
+				{
+					const auto definition = dialect.RecordDefinition(record);
+
+					if (!definition.empty())
+						recordCode += definition + "\n";
+				}
+
 				Code code;
-				code.source = moduleCode.str();
+				code.source = recordCode + moduleCode.str();
 				code.source += (code.source.empty() ? "" : "\n") + dialect.Function("InitializeScript", {}, {}, initializeCode.str());
 				code.hooks = std::move(definedHooks);
 				code.fieldHooks = std::move(fieldHooks);
+				code.skippedHooks = std::move(skippedHooks);
 
 				return code;
 			}
 
 		private:
+			struct Declaration
+			{
+				Symbol symbol;
+				std::string value;
+				std::string presenceValue;
+				bool hasValue = false;
+				bool isConstantValue = false;
+			};
+
 			const Options& options;
 			const Dialect& dialect;
+			Inference& inference;
 			int pointerSize = 8;
 			std::vector<std::string> fieldHooks;
+			std::vector<std::string> skippedHooks;
 			std::set<std::string> assignedNames;
+			std::set<std::string> presenceNames;
+			std::set<std::string> nilNames;
 			std::vector<std::string> scriptHooks;
 			std::vector<std::unordered_map<std::string, Symbol>> scopes;
 			std::set<std::string> moduleNames;
 			std::set<std::string> functionNames;
 			std::vector<std::string> definedHooks;
+			std::vector<ValueType> records;
+			std::map<std::string, ValueType> recordNames;
 			std::ostringstream moduleCode;
 			std::ostringstream initializeCode;
-			std::vector<std::vector<Type>>* currentReturns = nullptr;
+			std::vector<std::vector<ValueType>>* currentReturns = nullptr;
 			const Block* currentBody = nullptr;
 			int unusedCounter = 0;
 			bool insideFunction = false;
@@ -386,6 +682,105 @@ namespace DecryptionTranslator
 				return std::ranges::any_of(changedNames, [&neededNames](const std::string& name) { return neededNames.contains(name); });
 			}
 
+			void Learn(const void* key, const ValueType& type)
+			{
+				if (!key || type.kind == Type::Unknown || type.kind == Type::Nil)
+					return;
+
+				const auto found = inference.learned.find(key);
+
+				if (found == inference.learned.end())
+				{
+					inference.learned.emplace(key, type);
+					inference.hasChanged = true;
+					return;
+				}
+
+				auto merged = Merge(found->second, type);
+
+				if (merged == found->second)
+					return;
+
+				found->second = std::move(merged);
+				inference.hasChanged = true;
+			}
+
+			[[nodiscard]] std::optional<ValueType> Learned(const void* key) const
+			{
+				const auto found = key ? inference.learned.find(key) : inference.learned.end();
+
+				if (found == inference.learned.end())
+					return std::nullopt;
+
+				return found->second;
+			}
+
+			void LearnPlace(const Expression& place, const ValueType& type)
+			{
+				if (type.kind == Type::Unknown || type.kind == Type::Nil)
+					return;
+
+				if (place.kind == ExpressionKind::Name)
+				{
+					if (const auto* symbol = Find(place.text); symbol && symbol->kind == Symbol::Kind::Variable)
+						Learn(symbol->learnKey, type);
+
+					return;
+				}
+
+				if (place.kind == ExpressionKind::Field)
+				{
+					LearnPlace(*place.operands.front(), RecordWith(FieldName(place.text), type));
+					return;
+				}
+
+				if (place.kind != ExpressionKind::Index)
+					return;
+
+				const auto& key = *place.operands.back();
+
+				if (key.kind == ExpressionKind::String)
+				{
+					const auto table = TranslateExpression(*place.operands.front());
+
+					if (table.Single().kind != Type::Table)
+					{
+						LearnPlace(*place.operands.front(), RecordWith(FieldName(key.text), type));
+						return;
+					}
+				}
+
+				LearnPlace(*place.operands.front(), ValueType::TableOf(TranslateExpression(key).Single(), type));
+			}
+
+			void RequireKnown(const ValueType& type, const int line, const std::string& name) const
+			{
+				if (inference.isStrict && HasUnknown(type))
+					throw TranslationError(line, std::format("the kind of value {} holds can't be found out; give it a value", name));
+			}
+
+			void RegisterType(const ValueType& type)
+			{
+				for (const auto& part : type.parts)
+					RegisterType(part);
+
+				if (type.kind != Type::Record || std::ranges::contains(records, type))
+					return;
+
+				const auto name = RecordName(type);
+
+				if (const auto found = recordNames.find(name); found != recordNames.end())
+				{
+					if (inference.isStrict && found->second != type)
+						throw std::runtime_error(std::format("two tables with the fields of {} hold different kinds of values", name));
+
+					return;
+				}
+
+				recordNames.emplace(name, type);
+				records.push_back(type);
+			}
+
 			void BeginDeclaration(const Statement& statement)
 			{
 				const bool afterGap = previousDeclaration && statement.line > previousDeclaration->line + 1;
@@ -415,6 +810,8 @@ namespace DecryptionTranslator
 			}
 
 			[[nodiscard]] bool IsReserved(const std::string& name) const { return std::ranges::contains(dialect.ReservedNames(), name) || name.starts_with("Decrypt"); }
+
+			[[nodiscard]] std::string FieldName(const std::string& luaName) const { return IsReserved(luaName) ? luaName + "Field" : luaName; }
 
 			std::string DeclareName(const std::string& luaName)
 			{
@@ -473,7 +870,9 @@ namespace DecryptionTranslator
 					if (symbol && symbol->kind == Symbol::Kind::Builtin)
 						return symbol->builtin;
 
-					if (!symbol && (expression.text == "Log" || expression.text == "print" || expression.text == "error"))
+					static const std::set<std::string> globals{ "Log", "print", "error", "Hex", "tostring", "ipairs", "pairs" };
+
+					if (!symbol && globals.contains(expression.text))
 						return expression.text;
 
 					return {};
@@ -536,13 +935,18 @@ namespace DecryptionTranslator
 					"Process.ReadI16",
 					"Process.ReadI32",
 					"Process.ReadI64",
+					"Process.ReadString",
+					"Process.ReadWideString",
 					"math.min",
 					"math.max",
 					"string.byte",
 					"string.char",
+					"string.format",
 					"string.len",
 					"string.sub",
 					"table.concat",
+					"Hex",
+					"tostring",
 				};
 
 				return builtins.contains(path);
@@ -581,7 +985,7 @@ namespace DecryptionTranslator
 
 					for (size_t index = 0; index < symbol->parameterTypes.size() && index + 1 < operands.size(); index++)
 					{
-						if (symbol->parameterTypes[index] == Type::Text && IsName(*operands[index + 1], parameterName))
+						if (symbol->parameterTypes[index].kind == Type::Text && IsName(*operands[index + 1], parameterName))
 							return true;
 					}
 
@@ -589,17 +993,75 @@ namespace DecryptionTranslator
 				});
 			}
 
-			Value TranslateLocalValue(const std::string& name, const Expression& expression)
+			[[nodiscard]] bool NeedsPresence(const std::string& luaName, const ValueType& type) const
 			{
-				if (expression.kind == ExpressionKind::Table && expression.operands.empty())
-					return EmptyTable(IsJoined(name) ? Type::TextTable : Type::Table);
+				if (type.kind == Type::Integer || type.kind == Type::Text)
+					return presenceNames.contains(luaName) || nilNames.contains(luaName);
 
-				return TranslateExpression(expression);
+				return type.kind == Type::Boolean && nilNames.contains(luaName);
 			}
 
-			[[nodiscard]] Value EmptyTable(const Type type) const { return { dialect.Table(type, {}), { type }, {}, true }; }
+			[[nodiscard]] std::string DefaultValue(const ValueType& type) const
+			{
+				switch (type.kind)
+				{
+				case Type::Boolean: return "false";
+				case Type::Text: return dialect.Text({});
+				case Type::Table:
+				case Type::Record: return dialect.Null(type);
+				default: return dialect.Zero();
+				}
+			}
 
 			[[nodiscard]] static Variable VariableOf(const Symbol& symbol) { return { symbol.code, symbol.type, symbol.isShared, symbol.isConstant }; }
+
+			[[nodiscard]] static Variable PresenceOf(const Symbol& symbol) { return { symbol.presence, Type::Boolean, symbol.isShared, false }; }
+
+			Declaration Prepare(const std::string& name, const void* key, const Expression* valueExpression, const int line)
+			{
+				const bool hasValue = valueExpression && valueExpression->kind != ExpressionKind::Nil;
+				const auto learned = Learned(key);
+
+				std::optional<ValueType> expected = learned;
+
+				if (inference.isStrict && hasValue && valueExpression->kind == ExpressionKind::Table)
+					expected = Concrete(learned.value_or(ValueType::TableOf(Type::Unknown, Type::Unknown)), IsJoined(name));
+
+				Value value;
+				ValueType type = Type::Unknown;
+
+				if (hasValue)
+				{
+					value = TranslateExpression(*valueExpression, expected ? &*expected : nullptr);
+					type = RequireSingle(value, line);
+				}
+
+				if (learned)
+				{
+					if (!Compatible(*learned, type))
+						throw TranslationError(line, std::format("{} holds {} and can't take {}", name, DescribeType(*learned), DescribeType(type)));
+
+					type = Merge(*learned, type);
+				}
+
+				if (inference.isStrict)
+					type = Concrete(type, IsJoined(name));
+
+				RequireKnown(type, line, name);
+				RegisterType(type);
+
+				Declaration declaration;
+				declaration.hasValue = hasValue;
+				declaration.isConstantValue = hasValue && value.isConstant;
+				declaration.value = hasValue ? Plain(value) : DefaultValue(type);
+				declaration.symbol.type = type;
+				declaration.symbol.learnKey = key;
+
+				if (NeedsPresence(name, type))
+					declaration.presenceValue = !hasValue ? "false" : value.presenceCode.empty() ? "true" : value.presenceCode;
+
+				return declaration;
+			}
 
 			void TranslateTopLevel(const Statement& statement)
 			{
@@ -607,7 +1069,7 @@ namespace DecryptionTranslator
 				{
 				case StatementKind::Local: TranslateModuleLocal(statement); return;
 
-				case StatementKind::Function: TranslateHelperFunction(statement.names.front(), statement, 1, statement.line); return;
+				case StatementKind::Function: TranslateHelperFunction(statement.names.front(), statement.names.front(), statement, 1, statement.line); return;
 
 				case StatementKind::Assign:
 					if (statement.targets.size() == 1 && IsTableEntry(*statement.targets.front(), decryptTableName))
@@ -640,6 +1102,22 @@ namespace DecryptionTranslator
 				insideFunction = false;
 			}
 
+			[[nodiscard]] bool IsFunctionTable(const Expression& expression) const
+			{
+				if (expression.kind != ExpressionKind::Table || expression.operands.empty())
+					return false;
+
+				return std::ranges::all_of(expression.operands, [this](const auto& value)
+				{
+					if (value->kind == ExpressionKind::Function)
+						return true;
+
+					const auto* symbol = value->kind == ExpressionKind::Name ? Find(value->text) : nullptr;
+
+					return symbol && symbol->kind == Symbol::Kind::Function;
+				});
+			}
+
 			void TranslateModuleLocal(const Statement& statement)
 			{
 				if (statement.values.size() == 1 && statement.names.size() > 1)
@@ -650,6 +1128,7 @@ namespace DecryptionTranslator
 						throw TranslationError(statement.line, "the call doesn't return enough values for these names");
 
 					std::vector<Variable> variables;
+					std::vector<Symbol> presentSymbols;
 
 					for (size_t index = 0; index < statement.names.size(); index++)
 					{
@@ -657,17 +1136,30 @@ namespace DecryptionTranslator
 						symbol.type = value.types[index];
 						symbol.code = DeclareName(statement.names[index]);
 						symbol.isShared = true;
+						symbol.learnKey = &statement.names[index];
 
-						Bind(statement.names[index], symbol);
+						RegisterType(symbol.type);
 
 						BeginDeclaration(statement);
 						moduleCode << "\t" << dialect.SharedVariable(VariableOf(symbol)) << "\n";
 
+						if (NeedsPresence(statement.names[index], symbol.type))
+						{
+							symbol.presence = DeclareName(statement.names[index] + "Present");
+							moduleCode << "\t" << dialect.SharedVariable(PresenceOf(symbol)) << "\n";
+							presentSymbols.push_back(symbol);
+						}
+
+						Bind(statement.names[index], symbol);
 						variables.push_back(VariableOf(symbol));
 					}
 
 					BeginInitializeStatement(statement);
 					initializeCode << "\t\t" << dialect.AssignedTogether(variables, Plain(value), value.types.size()) << "\n";
+
+					for (const auto& symbol : presentSymbols)
+						initializeCode << "\t\t" << dialect.Assigned(PresenceOf(symbol), "true") << "\n";
+
 					return;
 				}
 
@@ -677,29 +1169,21 @@ namespace DecryptionTranslator
 				for (size_t index = 0; index < statement.names.size(); index++)
 				{
 					const auto& name = statement.names[index];
+					const auto* valueExpression = index < statement.values.size() ? statement.values[index].get() : nullptr;
 
-					if (index >= statement.values.size())
+					if (valueExpression && valueExpression->kind == ExpressionKind::Function)
 					{
-						Symbol symbol;
-						symbol.code = DeclareName(name);
-						symbol.isShared = true;
-
-						Bind(name, symbol);
-
-						BeginDeclaration(statement);
-						moduleCode << "\t" << dialect.SharedInteger(VariableOf(symbol)) << "\n";
+						TranslateHelperFunction(name, name, *valueExpression->function, 0, valueExpression->line);
 						continue;
 					}
 
-					const auto& valueExpression = *statement.values[index];
-
-					if (valueExpression.kind == ExpressionKind::Function)
+					if (valueExpression && IsFunctionTable(*valueExpression))
 					{
-						TranslateHelperFunction(name, *valueExpression.function, 0, valueExpression.line);
+						TranslateFunctionTable(name, *valueExpression);
 						continue;
 					}
 
-					if (const auto builtin = BuiltinOf(valueExpression); !builtin.empty())
+					if (const auto builtin = valueExpression ? BuiltinOf(*valueExpression) : std::string(); !builtin.empty())
 					{
 						if (!IsKnownBuiltin(builtin))
 							throw TranslationError(statement.line, std::format("{} isn't available in generated decryption", builtin));
@@ -712,7 +1196,7 @@ namespace DecryptionTranslator
 						continue;
 					}
 
-					if (const auto module = ModuleOf(valueExpression); !module.empty())
+					if (const auto module = valueExpression ? ModuleOf(*valueExpression) : std::string(); !module.empty())
 					{
 						Symbol symbol;
 						symbol.kind = Symbol::Kind::Module;
@@ -722,16 +1206,18 @@ namespace DecryptionTranslator
 						continue;
 					}
 
-					const auto value = TranslateLocalValue(name, valueExpression);
-					const auto type = RequireSingle(value, statement.line);
-					const auto code = DeclareName(name);
-					const bool isConstant = value.isConstant && !assignedNames.contains(name) && !IsTable(type);
+					auto declaration = Prepare(name, &statement.names[index], valueExpression, statement.line);
+					auto& symbol = declaration.symbol;
 
-					Symbol symbol;
-					symbol.type = type;
-					symbol.code = code;
+					const bool hasPresence = !declaration.presenceValue.empty();
+					const bool isConstant = declaration.isConstantValue && !assignedNames.contains(name) && !symbol.type.IsHandle() && !hasPresence;
+
+					symbol.code = DeclareName(name);
 					symbol.isConstant = isConstant;
 					symbol.isShared = !isConstant;
+
+					if (hasPresence)
+						symbol.presence = DeclareName(name + "Present");
 
 					Bind(name, symbol);
 
@@ -739,20 +1225,30 @@ namespace DecryptionTranslator
 
 					if (isConstant)
 					{
-						moduleCode << "\t" << dialect.Constant(VariableOf(symbol), Plain(value)) << "\n";
+						moduleCode << "\t" << dialect.Constant(VariableOf(symbol), declaration.value) << "\n";
 						continue;
 					}
 
-					moduleCode << "\t" << dialect.SharedVariable(VariableOf(symbol)) << "\n";
+					moduleCode << "\t" << (symbol.type.kind == Type::Integer ? dialect.SharedInteger(VariableOf(symbol)) : dialect.SharedVariable(VariableOf(symbol))) << "\n";
+
+					if (hasPresence)
+						moduleCode << "\t" << dialect.SharedVariable(PresenceOf(symbol)) << "\n";
+
+					if (!declaration.hasValue)
+						continue;
 
 					BeginInitializeStatement(statement);
-					initializeCode << "\t\t" << dialect.Assigned(VariableOf(symbol), Plain(value)) << "\n";
+
+					if (hasPresence)
+						initializeCode << "\t\t" << dialect.Assigned(PresenceOf(symbol), declaration.presenceValue) << "\n";
+
+					initializeCode << "\t\t" << dialect.Assigned(VariableOf(symbol), declaration.value) << "\n";
 				}
 			}
 
-			Type RequireSingle(const Value& value, const int line) const
+			ValueType RequireSingle(const Value& value, const int line) const
 			{
-				if (value.types.size() != 1 || value.Single() == Type::Nil)
+				if (value.types.size() != 1 || value.Single().kind == Type::Nil)
 					throw TranslationError(line, "this has to be a single value");
 
 				return value.Single();
@@ -826,11 +1322,42 @@ namespace DecryptionTranslator
 
 				const auto& hook = **description;
 
-				if (hook.isField)
-					fieldHooks.push_back(hookName);
-
 				if (std::ranges::contains(definedHooks, hookName))
 					throw TranslationError(statement.line, std::format("{} is defined twice", hookName));
+
+				if (!hook.isOptional)
+				{
+					TranslateHookFunction(statement, hookName, hook, namedFunction);
+					return;
+				}
+
+				const auto scopeCount = scopes.size();
+				const auto* enclosingBody = currentBody;
+
+				try
+				{
+					TranslateHookFunction(statement, hookName, hook, namedFunction);
+				}
+				catch (const std::exception& error)
+				{
+					scopes.resize(scopeCount);
+					currentReturns = nullptr;
+					currentBody = enclosingBody;
+					insideFunction = false;
+					hookInput.clear();
+					hookReturnType.reset();
+
+					std::erase(fieldHooks, hookName);
+					skippedHooks.push_back(std::format("{}: {}", hookName, error.what()));
+				}
+			}
+
+			void TranslateHookFunction(const Statement& statement, const std::string& hookName, const Hook& hook, const Symbol* namedFunction)
+			{
+				const bool callsNamedFunction = namedFunction && namedFunction->kind == Symbol::Kind::Function;
+
+				if (hook.isField)
+					fieldHooks.push_back(hookName);
 
 				const auto& defaultNames = hook.parameterNames;
 				const auto callingFunction = callsNamedFunction ? CallingFunction(*statement.values.front(), namedFunction->parameterTypes.size(), defaultNames) : nullptr;
@@ -871,7 +1398,7 @@ namespace DecryptionTranslator
 					signature.push_back({ code, parameterTypes[index], used || (index == 0 && !EndsWithReturn(function.blocks.front())) });
 				}
 
-				std::vector<std::vector<Type>> returns;
+				std::vector<std::vector<ValueType>> returns;
 				currentReturns = &returns;
 
 				const auto* enclosingBody = std::exchange(currentBody, &function.blocks.front());
@@ -891,7 +1418,7 @@ namespace DecryptionTranslator
 
 				for (const auto& returnTypes : returns)
 				{
-					if (returnTypes.size() != 1 || returnTypes.front() != hook.returnType)
+					if (returnTypes.size() != 1 || !Compatible(returnTypes.front(), hook.returnType))
 						throw TranslationError(function.line, std::format("{} has to return {}", hookName, hook.returnType == Type::Text ? "one string" : "one integer"));
 				}
 
@@ -899,7 +1426,10 @@ namespace DecryptionTranslator
 				auto code = rawValue + body.str();
 
 				if (!EndsWithReturn(function.blocks.front()))
-					code += std::format("\n\t\t{}\n", dialect.Return({ hookInput.empty() ? firstParameter : hookInput }));
+				{
+					const bool returnsInput = !hookInput.empty() || hook.returnType == parameterTypes.front();
+					code += std::format("\n\t\t{}\n", returnsInput ? dialect.Return({ hookInput.empty() ? firstParameter : hookInput }) : dialect.ReturnDefault({ hook.returnType }));
+				}
 
 				moduleCode << dialect.Function(hook.functionName, signature, { hook.returnType }, code);
 
@@ -913,19 +1443,32 @@ namespace DecryptionTranslator
 				definedHooks.push_back(hookName);
 			}
 
-			void TranslateHelperFunction(const std::string& luaName, const Statement& function, const size_t firstParameter, const int line)
+			void TranslateHelperFunction(const std::string& luaName, const std::string& codeName, const Statement& function, const size_t firstParameter, const int line)
 			{
 				if (insideFunction)
 					throw TranslationError(line, "functions can only be defined at the top of the script");
 
-				const auto functionCode = DeclareName(luaName);
+				const auto functionCode = DeclareName(codeName);
 
 				Symbol functionSymbol;
 				functionSymbol.kind = Symbol::Kind::Function;
 				functionSymbol.code = dialect.FunctionName(functionCode);
 
 				for (size_t index = firstParameter; index < function.names.size(); index++)
-					functionSymbol.parameterTypes.push_back(IsUsedAsText(function.blocks.front(), function.names[index]) ? Type::Text : Type::Integer);
+				{
+					const auto* key = &function.names[index];
+					const auto fallback = IsUsedAsText(function.blocks.front(), function.names[index]) ? Type::Text : Type::Integer;
+
+					auto type = Learned(key).value_or(inference.isStrict ? ValueType(fallback) : ValueType(Type::Unknown));
+
+					if (inference.isStrict)
+						type = Concrete(type);
+
+					RegisterType(type);
+
+					functionSymbol.parameterTypes.push_back(type);
+					functionSymbol.parameterKeys.push_back({ key });
+				}
 
 				functionSymbol.returnsKnown = false;
 
@@ -940,7 +1483,7 @@ namespace DecryptionTranslator
 				for (size_t index = firstParameter; index < function.names.size(); index++)
 				{
 					const auto code = DeclareName(function.names[index]);
-					const auto type = functionSymbol.parameterTypes[index - firstParameter];
+					const auto& type = functionSymbol.parameterTypes[index - firstParameter];
 
 					Symbol symbol;
 					symbol.type = type;
@@ -952,7 +1495,7 @@ namespace DecryptionTranslator
 					signature.push_back({ code, type, UsesName(function.blocks.front(), function.names[index]) });
 				}
 
-				std::vector<std::vector<Type>> returns;
+				std::vector<std::vector<ValueType>> returns;
 				currentReturns = &returns;
 
 				const auto* enclosingBody = std::exchange(currentBody, &function.blocks.front());
@@ -960,17 +1503,34 @@ namespace DecryptionTranslator
 				std::ostringstream body;
 				TranslateBlock(function.blocks.front(), body, 2);
 
-				std::vector<Type> returnTypes;
+				std::vector<ValueType> returnTypes;
 
 				for (const auto& types : returns)
 				{
 					if (types.empty())
 						continue;
 
-					if (!returnTypes.empty() && returnTypes != types)
+					if (returnTypes.empty())
+					{
+						returnTypes = types;
+						continue;
+					}
+
+					const bool sameShape = types.size() == returnTypes.size() && std::ranges::equal(types, returnTypes, Compatible);
+
+					if (!sameShape)
 						throw TranslationError(line, std::format("{} returns different kinds of values", luaName));
 
-					returnTypes = types;
+					for (size_t index = 0; index < types.size(); index++)
+						returnTypes[index] = Merge(returnTypes[index], types[index]);
+				}
+
+				for (auto& type : returnTypes)
+				{
+					if (inference.isStrict)
+						type = Concrete(type);
+
+					RegisterType(type);
 				}
 
 				BeginFunction();
@@ -994,6 +1554,126 @@ namespace DecryptionTranslator
 				auto& registered = scopes.back()[luaName];
 				registered.returns = returnTypes;
 				registered.returnsKnown = true;
+			}
+
+			void TranslateFunctionTable(const std::string& luaName, const Expression& table)
+			{
+				Symbol tableSymbol;
+				tableSymbol.kind = Symbol::Kind::FunctionTable;
+
+				int64_t position = 0;
+				bool hasTextKeys = false;
+				bool hasIntegerKeys = false;
+
+				for (size_t index = 0; index < table.operands.size(); index++)
+				{
+					const auto* key = table.keys[index].get();
+					const auto& value = *table.operands[index];
+
+					FunctionEntry entry;
+					std::string suffix;
+
+					if (!key)
+						entry.integerKey = ++position;
+					else if (key->kind == ExpressionKind::String)
+						entry.textKey = key->text;
+					else if (!IsLiteralInteger(*key, entry.integerKey))
+						throw TranslationError(key->line, "the keys of a table of functions have to be integers or strings");
+
+					if (!key || key->kind != ExpressionKind::String)
+					{
+						hasIntegerKeys = true;
+						suffix = entry.integerKey < 0 ? "Minus" + std::to_string(-entry.integerKey) : std::to_string(entry.integerKey);
+					}
+					else
+					{
+						hasTextKeys = true;
+						suffix = "_" + IdentifierPart(entry.textKey);
+					}
+
+					const Symbol* function = nullptr;
+
+					if (value.kind == ExpressionKind::Function)
+					{
+						const auto entryName = std::format("{}[{}]", luaName, suffix);
+
+						TranslateHelperFunction(entryName, luaName + suffix, *value.function, 0, value.line);
+						function = Find(entryName);
+					}
+					else
+					{
+						function = Find(value.text);
+					}
+
+					entry.code = function->code;
+
+					if (index == 0)
+					{
+						tableSymbol.parameterTypes = function->parameterTypes;
+						tableSymbol.parameterKeys = function->parameterKeys;
+						tableSymbol.returns = function->returns;
+					}
+					else
+					{
+						const bool sameParameters = function->parameterTypes.size() == tableSymbol.parameterTypes.size() && std::ranges::equal(function->parameterTypes, tableSymbol.parameterTypes, Compatible);
+						const bool sameReturns = function->returns.size() == tableSymbol.returns.size() && std::ranges::equal(function->returns, tableSymbol.returns, Compatible);
+
+						if (!sameParameters || !sameReturns)
+							throw TranslationError(value.line, std::format("the functions in {} have to take and return the same kinds of values", luaName));
+
+						for (size_t parameter = 0; parameter < function->parameterKeys.size(); parameter++)
+						{
+							auto& keys = tableSymbol.parameterKeys[parameter];
+							keys.insert(keys.end(), function->parameterKeys[parameter].begin(), function->parameterKeys[parameter].end());
+						}
+					}
+
+					tableSymbol.entries.push_back(std::move(entry));
+				}
+
+				if (hasTextKeys && hasIntegerKeys)
+					throw TranslationError(table.line, std::format("the keys of {} have to be all integers or all strings", luaName));
+
+				tableSymbol.keyType = hasTextKeys ? Type::Text : Type::Integer;
+
+				const auto dispatcherCode = DeclareName(luaName);
+
+				insideFunction = true;
+				functionNames.clear();
+
+				std::vector<Parameter> signature{ { DeclareName("key"), tableSymbol.keyType } };
+				std::string arguments;
+
+				for (size_t index = 0; index < tableSymbol.parameterTypes.size(); index++)
+				{
+					signature.push_back({ DeclareName(std::format("argument{}", index + 1)), tableSymbol.parameterTypes[index] });
+					arguments += (index ? ", " : "") + signature.back().code;
+				}
+
+				std::string body;
+
+				for (size_t index = 0; index < tableSymbol.entries.size(); index++)
+				{
+					const auto& entry = tableSymbol.entries[index];
+					const auto keyCode = hasTextKeys ? dialect.Text(entry.textKey) : dialect.Integer(std::to_string(entry.integerKey));
+					const auto condition = StripParentheses(dialect.Equal(tableSymbol.keyType.kind, signature.front().code, keyCode, true));
+					const auto call = std::format("{}({})", entry.code, arguments);
+
+					body += index ? dialect.ElseIf("\t\t", condition) : dialect.If("\t\t", condition);
+					body += tableSymbol.returns.empty() ? std::format("\t\t\t{}\n\t\t\t{}\n", dialect.Evaluated(call), dialect.Return({})) : std::format("\t\t\t{}\n", dialect.Return({ call }));
+				}
+
+				body += dialect.End("\t\t");
+				body += std::format("\n\t\t{}\n", dialect.ReturnDefault(tableSymbol.returns));
+
+				insideFunction = false;
+
+				BeginFunction();
+				moduleCode << dialect.Function(dispatcherCode, signature, tableSymbol.returns, body);
+
+				tableSymbol.code = dialect.FunctionName(dispatcherCode);
+
+				Bind(luaName, tableSymbol);
 			}
 
 			void TranslateBlock(const Block& block, std::ostringstream& output, const int depth)
@@ -1082,6 +1762,8 @@ namespace DecryptionTranslator
 
 				case StatementKind::NumericFor: TranslateNumericFor(statement, output, depth); return;
 
+				case StatementKind::GenericFor: TranslateGenericFor(statement, output, depth); return;
+
 				case StatementKind::Do:
 					output << dialect.Do(indent);
 					TranslateBlock(statement.blocks.front(), output, depth + 1);
@@ -1093,8 +1775,6 @@ namespace DecryptionTranslator
 				case StatementKind::Break: output << indent << dialect.Break() << "\n"; return;
 
 				case StatementKind::Function: throw TranslationError(statement.line, "functions can only be defined at the top of the script");
-
-				case StatementKind::GenericFor: throw TranslationError(statement.line, "generic for loops aren't available in generated decryption; use a numeric for loop");
 				}
 			}
 
@@ -1125,6 +1805,10 @@ namespace DecryptionTranslator
 						Symbol symbol;
 						symbol.type = value.types[index];
 						symbol.code = code;
+						symbol.learnKey = &statement.names[index];
+
+						if (NeedsPresence(statement.names[index], symbol.type))
+							symbol.presence = DeclareName(statement.names[index] + "Present");
 
 						symbols.emplace_back(statement.names[index], symbol);
 					}
@@ -1132,7 +1816,12 @@ namespace DecryptionTranslator
 					output << indent << dialect.DeclaredTogether(variables, Plain(value)) << "\n";
 
 					for (auto& [luaName, symbol] : symbols)
+					{
+						if (!symbol.presence.empty())
+							output << indent << dialect.Declared(PresenceOf(symbol), "true") << "\n";
+
 						Bind(luaName, symbol);
+					}
 
 					return;
 				}
@@ -1145,25 +1834,12 @@ namespace DecryptionTranslator
 				for (size_t index = 0; index < statement.names.size(); index++)
 				{
 					const auto& name = statement.names[index];
+					const auto* valueExpression = index < statement.values.size() ? statement.values[index].get() : nullptr;
 
-					if (index >= statement.values.size())
-					{
-						const auto code = DeclareName(name);
-
-						Symbol symbol;
-						symbol.code = code;
-
-						symbols.emplace_back(name, symbol);
-						output << indent << dialect.Declared(VariableOf(symbol), dialect.Zero()) << "\n";
-						continue;
-					}
-
-					const auto& valueExpression = *statement.values[index];
-
-					if (valueExpression.kind == ExpressionKind::Function)
+					if (valueExpression && valueExpression->kind == ExpressionKind::Function)
 						throw TranslationError(statement.line, "functions can only be defined at the top of the script");
 
-					if (const auto builtin = BuiltinOf(valueExpression); !builtin.empty())
+					if (const auto builtin = valueExpression ? BuiltinOf(*valueExpression) : std::string(); !builtin.empty())
 					{
 						if (!IsKnownBuiltin(builtin))
 							throw TranslationError(statement.line, std::format("{} isn't available in generated decryption", builtin));
@@ -1176,7 +1852,7 @@ namespace DecryptionTranslator
 						continue;
 					}
 
-					if (const auto module = ModuleOf(valueExpression); !module.empty())
+					if (const auto module = valueExpression ? ModuleOf(*valueExpression) : std::string(); !module.empty())
 					{
 						Symbol symbol;
 						symbol.kind = Symbol::Kind::Module;
@@ -1186,16 +1862,19 @@ namespace DecryptionTranslator
 						continue;
 					}
 
-					const auto value = TranslateLocalValue(name, valueExpression);
-					const auto type = RequireSingle(value, statement.line);
-					const auto code = DeclareName(name);
+					auto declaration = Prepare(name, &statement.names[index], valueExpression, statement.line);
+					auto& symbol = declaration.symbol;
 
-					Symbol symbol;
-					symbol.type = type;
-					symbol.code = code;
+					symbol.code = DeclareName(name);
 
+					if (!declaration.presenceValue.empty())
+					{
+						symbol.presence = DeclareName(name + "Present");
+						output << indent << dialect.Declared(PresenceOf(symbol), declaration.presenceValue) << "\n";
+					}
+
+					output << indent << dialect.Declared(VariableOf(symbol), declaration.value) << "\n";
 					symbols.emplace_back(name, symbol);
-					output << indent << dialect.Declared(VariableOf(symbol), Plain(value)) << "\n";
 				}
 
 				for (auto& [luaName, symbol] : symbols)
@@ -1217,6 +1896,7 @@ namespace DecryptionTranslator
 						throw TranslationError(statement.line, "the call doesn't return enough values for these names");
 
 					std::vector<Variable> variables;
+					std::vector<const Symbol*> presentSymbols;
 
 					for (size_t index = 0; index < statement.targets.size(); index++)
 					{
@@ -1227,13 +1907,25 @@ namespace DecryptionTranslator
 
 						const auto* symbol = Find(target.text);
 
-						if (!symbol || symbol->kind != Symbol::Kind::Variable || symbol->type != value.types[index])
+						if (!symbol || symbol->kind != Symbol::Kind::Variable)
+							throw TranslationError(statement.line, std::format("{} has to be declared with local first", target.text));
+
+						Learn(symbol->learnKey, value.types[index]);
+
+						if (!Compatible(symbol->type, value.types[index]))
 							throw TranslationError(statement.line, std::format("{} can't take {}", target.text, DescribeType(value.types[index])));
+
+						if (!symbol->presence.empty())
+							presentSymbols.push_back(symbol);
 
 						variables.push_back(VariableOf(*symbol));
 					}
 
 					output << indent << dialect.AssignedTogether(variables, Plain(value), value.types.size()) << "\n";
+
+					for (const auto* symbol : presentSymbols)
+						output << indent << dialect.Assigned(PresenceOf(*symbol), "true") << "\n";
+
 					return;
 				}
 
@@ -1248,59 +1940,120 @@ namespace DecryptionTranslator
 
 				if (target.kind == ExpressionKind::Name)
 				{
-					const auto* symbol = Find(target.text);
-
-					if (!symbol || symbol->kind != Symbol::Kind::Variable)
-						throw TranslationError(statement.line, std::format("{} has to be declared with local first", target.text));
-
-					if (valueExpression.kind == ExpressionKind::Table)
-					{
-						if (!IsTable(symbol->type))
-							throw TranslationError(statement.line, std::format("{} isn't a table", target.text));
-
-						const auto table = valueExpression.operands.empty() ? EmptyTable(symbol->type) : TranslateTable(valueExpression);
-
-						if (table.Single() != symbol->type)
-							throw TranslationError(statement.line, std::format("{} is {} and can't take {}", target.text, DescribeType(symbol->type), DescribeType(table.Single())));
-
-						output << indent << dialect.Assigned(VariableOf(*symbol), table.code) << "\n";
-						return;
-					}
-
-					const auto value = TranslateExpression(valueExpression);
-
-					if (RequireSingle(value, statement.line) != symbol->type)
-						throw TranslationError(statement.line, std::format("{} is {} and can't take {}", target.text, DescribeType(symbol->type), DescribeType(value.Single())));
-
-					output << indent << dialect.Assigned(VariableOf(*symbol), Plain(value)) << "\n";
+					TranslateNameAssign(target, valueExpression, output, indent, statement.line);
 					return;
 				}
 
-				if (target.kind == ExpressionKind::Index)
+				if (target.kind == ExpressionKind::Field || (target.kind == ExpressionKind::Index && target.operands.back()->kind == ExpressionKind::String))
 				{
 					const auto table = TranslateExpression(*target.operands.front());
 
-					if (!IsTable(table.Single()))
-						throw TranslationError(statement.line, "only tables can be indexed");
-
-					const auto key = TranslateInteger(*target.operands.back());
-
-					if (valueExpression.kind == ExpressionKind::Nil)
+					if (table.Single().kind != Type::Table || table.Single().Key().kind != Type::Text)
 					{
-						output << indent << dialect.EntryErased(table.Place(), key) << "\n";
+						TranslateFieldAssign(target, table, target.kind == ExpressionKind::Field ? target.text : target.operands.back()->text, valueExpression, output, indent, statement.line);
 						return;
 					}
+				}
 
-					const auto value = TranslateExpression(valueExpression);
-
-					if (RequireSingle(value, statement.line) != ElementType(table.Single()))
-						throw TranslationError(statement.line, std::format("{} can't take {}", DescribeType(table.Single()), DescribeType(value.Single())));
-
-					output << indent << dialect.EntryAssigned(table.Place(), key, Plain(value)) << "\n";
+				if (target.kind == ExpressionKind::Index || target.kind == ExpressionKind::Field)
+				{
+					TranslateEntryAssign(target, valueExpression, output, indent, statement.line);
 					return;
 				}
 
 				throw TranslationError(statement.line, "this can't be assigned in generated decryption");
+			}
+
+			void TranslateNameAssign(const Expression& target, const Expression& valueExpression, std::ostringstream& output, const std::string& indent, const int line)
+			{
+				const auto* symbol = Find(target.text);
+
+				if (!symbol || symbol->kind != Symbol::Kind::Variable)
+					throw TranslationError(line, std::format("{} has to be declared with local first", target.text));
+
+				if (valueExpression.kind == ExpressionKind::Nil)
+				{
+					if (!symbol->presence.empty())
+						output << indent << dialect.Assigned(PresenceOf(*symbol), "false") << "\n";
+					else if (symbol->type.IsHandle())
+						output << indent << dialect.Assigned(VariableOf(*symbol), dialect.Null(symbol->type)) << "\n";
+					else if (symbol->type.kind != Type::Unknown)
+						throw TranslationError(line, std::format("{} holds {} and can't be nil", target.text, DescribeType(symbol->type)));
+
+					return;
+				}
+
+				const auto value = TranslateExpression(valueExpression, &symbol->type);
+				const auto type = RequireSingle(value, line);
+
+				Learn(symbol->learnKey, type);
+
+				if (!Compatible(symbol->type, type))
+					throw TranslationError(line, std::format("{} holds {} and can't take {}", target.text, DescribeType(symbol->type), DescribeType(type)));
+
+				if (!symbol->presence.empty())
+					output << indent << dialect.Assigned(PresenceOf(*symbol), value.presenceCode.empty() ? "true" : value.presenceCode) << "\n";
+
+				output << indent << dialect.Assigned(VariableOf(*symbol), Plain(value)) << "\n";
+			}
+
+			void TranslateFieldAssign(const Expression& target, const Value& record, const std::string& luaField, const Expression& valueExpression, std::ostringstream& output, const std::string& indent, const int line)
+			{
+				const auto field = FieldName(luaField);
+				const auto& recordType = record.Single();
+				const auto found = std::ranges::find(recordType.fields, field);
+				const bool hasField = recordType.kind == Type::Record && found != recordType.fields.end();
+				const auto* fieldType = hasField ? &recordType.parts[static_cast<size_t>(found - recordType.fields.begin())] : nullptr;
+
+				const auto value = valueExpression.kind == ExpressionKind::Nil ? Value{ fieldType ? DefaultValue(*fieldType) : dialect.Zero(), { Type::Nil } } : TranslateExpression(valueExpression, fieldType);
+
+				LearnPlace(*target.operands.front(), RecordWith(field, value.Single().kind == Type::Nil ? ValueType(Type::Unknown) : value.Single()));
+
+				if (!hasField)
+				{
+					if (inference.isStrict || (recordType.kind != Type::Unknown && recordType.kind != Type::Record && !IsEmptyTable(recordType)))
+						throw TranslationError(line, std::format("{} has no field {}", DescribeType(recordType), luaField));
+
+					return;
+				}
+
+				if (value.Single().kind != Type::Nil && !Compatible(*fieldType, RequireSingle(value, line)))
+					throw TranslationError(line, std::format("the field {} holds {} and can't take {}", luaField, DescribeType(*fieldType), DescribeType(value.Single())));
+
+				output << indent << dialect.FieldAssigned(record.Place(), field, Plain(value)) << "\n";
+			}
+
+			void TranslateEntryAssign(const Expression& target, const Expression& valueExpression, std::ostringstream& output, const std::string& indent, const int line)
+			{
+				const auto table = TranslateExpression(*target.operands.front());
+				const auto& tableType = table.Single();
+
+				if (!MayBe(tableType, Type::Table))
+					throw TranslationError(line, "only tables can be indexed");
+
+				const bool knowsTable = tableType.kind == Type::Table;
+				const auto key = target.kind == ExpressionKind::Field ? Value{ dialect.Text(target.text), { Type::Text } } : TranslateExpression(*target.operands.back(), knowsTable ? &tableType.Key() : nullptr);
+				const auto keyType = RequireSingle(key, line);
+
+				if (valueExpression.kind == ExpressionKind::Nil)
+				{
+					LearnPlace(*target.operands.front(), ValueType::TableOf(keyType, Type::Unknown));
+					output << indent << dialect.EntryErased(table.Place(), Plain(key)) << "\n";
+					return;
+				}
+
+				const auto value = TranslateExpression(valueExpression, knowsTable ? &tableType.Element() : nullptr);
+				const auto valueType = RequireSingle(value, line);
+
+				LearnPlace(*target.operands.front(), ValueType::TableOf(keyType, valueType));
+
+				if (knowsTable && !Compatible(tableType.Key(), keyType))
+					throw TranslationError(line, std::format("the keys of {} can't be {}", DescribeType(tableType), DescribeType(keyType)));
+
+				if (knowsTable && !Compatible(tableType.Element(), valueType))
+					throw TranslationError(line, std::format("{} can't take {}", DescribeType(tableType), DescribeType(valueType)));
+
+				output << indent << dialect.EntryAssigned(table.Place(), Plain(key), Plain(value)) << "\n";
 			}
 
 			void TranslateNumericFor(const Statement& statement, std::ostringstream& output, const int depth)
@@ -1314,13 +2067,7 @@ namespace DecryptionTranslator
 
 				if (statement.values.size() > 2)
 				{
-					const auto& stepExpression = *statement.values[2];
-
-					if (stepExpression.kind == ExpressionKind::Integer)
-						step = stepExpression.integer;
-					else if (stepExpression.kind == ExpressionKind::Unary && stepExpression.text == "-" && stepExpression.operands.front()->kind == ExpressionKind::Integer)
-						step = -stepExpression.operands.front()->integer;
-					else
+					if (!IsLiteralInteger(*statement.values[2], step))
 						throw TranslationError(statement.line, "the step of a for loop has to be a number");
 
 					if (step == 0)
@@ -1347,6 +2094,54 @@ namespace DecryptionTranslator
 				scopes.pop_back();
 			}
 
+			void TranslateGenericFor(const Statement& statement, std::ostringstream& output, const int depth)
+			{
+				const auto indent = Indent(depth);
+
+				const auto* call = statement.values.size() == 1 && statement.values.front()->kind == ExpressionKind::Call ? statement.values.front().get() : nullptr;
+				const auto iterator = call ? BuiltinOf(*call->operands.front()) : std::string();
+
+				if ((iterator != "ipairs" && iterator != "pairs") || call->operands.size() != 2)
+					throw TranslationError(statement.line, "generic for loops have to go over ipairs(table) or pairs(table)");
+
+				if (statement.names.size() > 2)
+					throw TranslationError(statement.line, "ipairs and pairs give a key and a value");
+
+				const auto table = TranslateExpression(*call->operands[1]);
+				const auto& tableType = table.Single();
+
+				if (!MayBe(tableType, Type::Table))
+					throw TranslationError(statement.line, std::format("{} can only go over a table, not {}", iterator, DescribeType(tableType)));
+
+				const bool isOrdered = iterator == "ipairs";
+				const bool knowsTable = tableType.kind == Type::Table;
+
+				if (isOrdered && knowsTable && !MayBe(tableType.Key(), Type::Integer))
+					throw TranslationError(statement.line, "ipairs needs a table with integer keys");
+
+				scopes.emplace_back();
+
+				Symbol keySymbol;
+				keySymbol.type = isOrdered ? ValueType(Type::Integer) : knowsTable ? tableType.Key() : ValueType(Type::Unknown);
+				keySymbol.code = DeclareName(statement.names.front());
+
+				Symbol valueSymbol;
+				valueSymbol.type = knowsTable ? tableType.Element() : ValueType(Type::Unknown);
+				valueSymbol.code = DeclareName(statement.names.size() > 1 ? statement.names[1] : "_");
+
+				if (statement.names.front() != "_")
+					Bind(statement.names.front(), keySymbol);
+
+				if (statement.names.size() > 1 && statement.names[1] != "_")
+					Bind(statement.names[1], valueSymbol);
+
+				output << dialect.ForEach(indent, { keySymbol.code, valueSymbol.code, table.Place(), isOrdered });
+				TranslateBlock(statement.blocks.front(), output, depth + 1);
+				output << dialect.End(indent);
+
+				scopes.pop_back();
+			}
+
 			void TranslateReturn(const Statement& statement, std::ostringstream& output, const int depth)
 			{
 				if (!currentReturns)
@@ -1362,10 +2157,17 @@ namespace DecryptionTranslator
 					return;
 				}
 
-				if (statement.values.empty())
+				if (returnsNothing && hookReturnType)
+				{
+					currentReturns->push_back({ *hookReturnType });
+					output << indent << dialect.ReturnDefault({ *hookReturnType }) << "\n";
+					return;
+				}
+
+				if (returnsNothing)
 				{
 					currentReturns->push_back({});
-					output << indent << dialect.Return({}) << "\n";
+					output << indent << defaultReturnMark << "\n";
 					return;
 				}
 
@@ -1373,15 +2175,12 @@ namespace DecryptionTranslator
 				{
 					const auto value = TranslateValues(*statement.values.front());
 
-					if (value.Single() == Type::Nil)
-						throw TranslationError(statement.line, "generated decryption can't return nil");
-
 					currentReturns->push_back(value.types);
 					output << indent << dialect.Return({ Plain(value) }) << "\n";
 					return;
 				}
 
-				std::vector<Type> types;
+				std::vector<ValueType> types;
 				std::vector<std::string> values;
 
 				for (size_t index = 0; index < statement.values.size(); index++)
@@ -1396,59 +2195,159 @@ namespace DecryptionTranslator
 				output << indent << dialect.Return(values) << "\n";
 			}
 
-			std::string TranslateCondition(const Expression& expression)
+			std::string ConditionOf(const Value& value, const int line) const
 			{
-				const auto value = TranslateExpression(expression);
-
 				if (!value.presenceCode.empty())
 					return value.presenceCode;
 
-				if (value.Single() != Type::Boolean)
-					throw TranslationError(expression.line, std::format("{} can't be a condition; in Lua it is always true, so compare it", DescribeType(value.Single())));
+				const auto& type = value.Single();
+
+				if (type.IsHandle())
+					return dialect.Present(value.code);
+
+				if (!MayBe(type, Type::Boolean))
+					throw TranslationError(line, std::format("{} can't be a condition; in Lua it is always true, so compare it", DescribeType(type)));
 
 				return value.code;
 			}
+
+			std::string TranslateCondition(const Expression& expression) { return ConditionOf(TranslateExpression(expression), expression.line); }
 
 			std::string TranslateInteger(const Expression& expression)
 			{
 				const auto value = TranslateExpression(expression);
 
-				if (value.types.empty() || value.Single() != Type::Integer)
+				if (value.types.empty() || !MayBe(value.Single(), Type::Integer))
 					throw TranslationError(expression.line, std::format("an integer was expected, not {}", DescribeType(value.Single())));
 
 				return Plain(value);
 			}
 
-			Value TranslateTable(const Expression& expression)
+			Value TranslateTable(const Expression& expression, const ValueType* expected)
 			{
+				const bool hasKeys = std::ranges::any_of(expression.keys, [](const auto& key) { return key != nullptr; });
+				const bool hasOnlyNames = !expression.keys.empty() && std::ranges::all_of(expression.keys, [](const auto& key) { return key && key->kind == ExpressionKind::String; });
+				const bool expectsTextKeys = expected && expected->kind == Type::Table && expected->Key().kind == Type::Text;
+
+				if (expected && expected->kind == Type::Record && (expression.operands.empty() || hasOnlyNames))
+					return TranslateRecord(expression, expected);
+
+				if (expression.operands.empty())
+				{
+					auto type = expected && expected->kind == Type::Table ? *expected : ValueType::TableOf(Type::Unknown, Type::Unknown);
+
+					if (inference.isStrict)
+						type = Concrete(type);
+
+					RegisterType(type);
+
+					return { dialect.Table(type, {}), { type }, {}, true };
+				}
+
+				if (hasOnlyNames && !expectsTextKeys)
+					return TranslateRecord(expression, nullptr);
+
+				const auto* expectedElement = expected && expected->kind == Type::Table ? &expected->Element() : nullptr;
+				const auto* expectedKey = expected && expected->kind == Type::Table ? &expected->Key() : nullptr;
+
+				ValueType keyType = hasKeys ? Type::Unknown : Type::Integer;
+				ValueType elementType = Type::Unknown;
+				std::vector<std::pair<std::string, std::string>> entries;
 				std::string elements;
-				auto elementType = Type::Integer;
+				int64_t position = 0;
 				bool isConstant = true;
 
 				for (size_t index = 0; index < expression.operands.size(); index++)
 				{
-					const auto value = TranslateExpression(*expression.operands[index]);
+					const auto* keyExpression = expression.keys[index].get();
 
-					const auto type = RequireSingle(value, expression.line);
+					Value key;
 
-					if (index == 0)
-						elementType = type;
+					if (keyExpression)
+						key = TranslateExpression(*keyExpression, expectedKey);
+					else
+						key = { dialect.Integer(std::to_string(++position)), { Type::Integer }, {}, true };
 
-					if (type != elementType || (type != Type::Integer && type != Type::Text))
-						throw TranslationError(expression.line, "tables only hold integers or strings, not both");
+					const auto value = TranslateExpression(*expression.operands[index], expectedElement);
+					const auto valueType = RequireSingle(value, expression.line);
+					const auto entryKeyType = RequireSingle(key, expression.line);
 
-					isConstant = isConstant && value.isConstant;
+					if (!Compatible(keyType, entryKeyType) || !Compatible(elementType, valueType))
+						throw TranslationError(expression.line, "the keys and the values of a table have to be of one kind each");
+
+					keyType = Merge(keyType, entryKeyType);
+					elementType = Merge(elementType, valueType);
+					isConstant = isConstant && value.isConstant && key.isConstant;
+
+					entries.emplace_back(Plain(key), Plain(value));
 					elements += (index ? ", " : "") + Plain(value);
 				}
 
-				const auto tableType = elementType == Type::Text ? Type::TextTable : Type::Table;
+				if (!MayBe(keyType, Type::Integer) && !MayBe(keyType, Type::Text))
+					throw TranslationError(expression.line, std::format("table keys have to be integers or strings, not {}", DescribeType(keyType)));
 
-				return { dialect.Table(tableType, elements), { tableType }, {}, isConstant };
+				auto type = ValueType::TableOf(keyType, elementType);
+
+				if (expected && expected->kind == Type::Table)
+					type = Merge(*expected, type);
+
+				if (inference.isStrict)
+					type = Concrete(type);
+
+				RegisterType(type);
+
+				return { hasKeys ? dialect.KeyedTable(type, entries) : dialect.Table(type, elements), { type }, {}, isConstant };
 			}
 
-			Value TranslateExpression(const Expression& expression)
+			Value TranslateRecord(const Expression& expression, const ValueType* expected)
 			{
-				auto value = TranslateValues(expression);
+				ValueType type(Type::Record);
+				std::vector<std::string> values;
+				std::map<std::string, std::string> givenValues;
+
+				for (size_t index = 0; index < expression.operands.size(); index++)
+				{
+					const auto field = FieldName(expression.keys[index]->text);
+
+					if (givenValues.contains(field))
+						throw TranslationError(expression.line, std::format("the field {} is given twice", expression.keys[index]->text));
+
+					const ValueType* expectedField = nullptr;
+
+					if (expected)
+					{
+						if (const auto found = std::ranges::find(expected->fields, field); found != expected->fields.end())
+							expectedField = &expected->parts[static_cast<size_t>(found - expected->fields.begin())];
+					}
+
+					const auto value = TranslateExpression(*expression.operands[index], expectedField);
+
+					type.fields.push_back(field);
+					type.parts.push_back(RequireSingle(value, expression.line));
+					givenValues.emplace(field, Plain(value));
+				}
+
+				if (expected)
+					type = Merge(*expected, type);
+
+				if (inference.isStrict)
+					type = Concrete(type);
+
+				RegisterType(type);
+
+				for (size_t index = 0; index < type.fields.size(); index++)
+				{
+					const auto found = givenValues.find(type.fields[index]);
+
+					values.push_back(found != givenValues.end() ? found->second : DefaultValue(type.parts[index]));
+				}
+
+				return { dialect.Record(type, values), { type }, {}, false };
+			}
+
+			Value TranslateExpression(const Expression& expression, const ValueType* expected = nullptr)
+			{
+				auto value = TranslateValues(expression, expected);
 
 				if (value.types.size() > 1)
 				{
@@ -1461,11 +2360,16 @@ namespace DecryptionTranslator
 				return value;
 			}
 
-			Value TranslateValues(const Expression& expression)
+			Value TranslateValues(const Expression& expression, const ValueType* expected = nullptr)
 			{
 				switch (expression.kind)
 				{
-				case ExpressionKind::Nil: return { "0", { Type::Nil }, {}, true };
+				case ExpressionKind::Nil:
+					if (expected && expected->IsHandle())
+						return { dialect.Null(*expected), { *expected }, {}, true };
+
+					return { "0", { Type::Nil }, {}, true };
+
 				case ExpressionKind::True: return { "true", { Type::Boolean }, {}, true };
 				case ExpressionKind::False: return { "false", { Type::Boolean }, {}, true };
 				case ExpressionKind::Integer: return { dialect.Integer(expression.text), { Type::Integer }, {}, true, dialect.HasPlainLiterals() ? expression.text : std::string() };
@@ -1476,14 +2380,23 @@ namespace DecryptionTranslator
 					if (const auto module = expression.text == "Base" ? ModuleOf(*expression.operands.front()) : std::string(); !module.empty())
 						return { module, { Type::Integer }, {}, false };
 
-					throw TranslationError(expression.line, std::format("{} can only be called", BuiltinPath(expression).empty() ? expression.text : BuiltinPath(expression)));
+					if (!BuiltinOf(expression).empty())
+						throw TranslationError(expression.line, std::format("{} can only be called", BuiltinPath(expression)));
+
+					return TranslateField(expression, expression.text);
+
 				case ExpressionKind::Index: return TranslateIndex(expression);
 				case ExpressionKind::Call: return TranslateCall(expression);
-				case ExpressionKind::MethodCall: return TranslateTextCall("string." + expression.text, TranslateArguments(expression, 0), expression.line);
+				case ExpressionKind::MethodCall:
+					if (expression.text == "format")
+						return TranslateFormat(*expression.operands.front(), expression, 1);
+
+					return TranslateTextCall("string." + expression.text, TranslateArguments(expression, 0), expression.line);
+
 				case ExpressionKind::Unary: return TranslateUnary(expression);
 				case ExpressionKind::Binary: return TranslateBinary(expression);
 				case ExpressionKind::Function: throw TranslationError(expression.line, "functions can only be defined at the top of the script");
-				case ExpressionKind::Table: return TranslateTable(expression);
+				case ExpressionKind::Table: return TranslateTable(expression, expected);
 				}
 
 				throw TranslationError(expression.line, "unsupported expression");
@@ -1501,28 +2414,92 @@ namespace DecryptionTranslator
 
 				const auto variable = VariableOf(*symbol);
 
-				return { dialect.Value(variable), { symbol->type }, {}, symbol->isConstant, {}, dialect.Place(variable), dialect.Borrowed(variable) };
+				Value value{ dialect.Value(variable), { symbol->type }, {}, symbol->isConstant, {}, dialect.Place(variable), dialect.Borrowed(variable) };
+
+				if (!symbol->presence.empty())
+				{
+					const auto presence = dialect.Value(PresenceOf(*symbol));
+
+					value.presenceCode = symbol->type.kind == Type::Boolean ? dialect.Logical(true, presence, value.code) : presence;
+				}
+
+				return value;
+			}
+
+			Value TranslateField(const Expression& expression, const std::string& luaField)
+			{
+				const auto object = TranslateExpression(*expression.operands.front());
+				const auto& type = object.Single();
+
+				if (type.kind == Type::Unknown || IsEmptyTable(type))
+					return { "0", { Type::Unknown }, {}, false };
+
+				if (type.kind == Type::Table && type.Key().kind == Type::Text)
+				{
+					const auto key = dialect.Text(luaField);
+
+					return { dialect.Entry(object.Place(), key), { type.Element() }, dialect.HasEntry(object.Place(), key), false };
+				}
+
+				if (type.kind != Type::Record)
+					throw TranslationError(expression.line, std::format("{} has no field {}", DescribeType(type), luaField));
+
+				const auto field = FieldName(luaField);
+				const auto found = std::ranges::find(type.fields, field);
+
+				if (found == type.fields.end())
+				{
+					if (!inference.isStrict)
+						return { "0", { Type::Unknown }, {}, false };
+
+					throw TranslationError(expression.line, std::format("{} has no field {}", DescribeType(type), luaField));
+				}
+
+				const auto code = dialect.Field(object.Place(), field);
+
+				return { code, { type.parts[static_cast<size_t>(found - type.fields.begin())] }, {}, false, {}, code };
 			}
 
 			Value TranslateIndex(const Expression& expression)
 			{
+				const auto& keyExpression = *expression.operands.back();
+
 				const auto table = TranslateExpression(*expression.operands.front());
+				const auto& tableType = table.Single();
 
-				if (!IsTable(table.Single()))
-					throw TranslationError(expression.line, "only tables can be indexed");
+				if (tableType.kind == Type::Record && keyExpression.kind == ExpressionKind::String)
+					return TranslateField(expression, keyExpression.text);
 
-				const auto key = TranslateInteger(*expression.operands.back());
+				if (tableType.kind == Type::Unknown || IsEmptyTable(tableType))
+				{
+					TranslateExpression(keyExpression);
+					return { "0", { Type::Unknown }, {}, false };
+				}
 
-				return { dialect.Entry(table.Place(), key), { ElementType(table.Single()) }, dialect.HasEntry(table.Place(), key), false };
+				if (tableType.kind != Type::Table)
+					throw TranslationError(expression.line, std::format("only tables can be indexed, not {}", DescribeType(tableType)));
+
+				const auto key = TranslateExpression(keyExpression, &tableType.Key());
+
+				if (!Compatible(tableType.Key(), RequireSingle(key, expression.line)))
+					throw TranslationError(expression.line, std::format("the keys of {} can't be {}", DescribeType(tableType), DescribeType(key.Single())));
+
+				const auto keyCode = Plain(key);
+				const auto code = dialect.Entry(table.Place(), keyCode);
+
+				return { code, { tableType.Element() }, dialect.HasEntry(table.Place(), keyCode), false };
 			}
 
-			std::vector<Value> TranslateArguments(const Expression& call, const size_t first)
+			std::vector<Value> TranslateArguments(const Expression& call, const size_t first, const std::vector<ValueType>* expected = nullptr)
 			{
 				std::vector<Value> arguments;
 
 				for (size_t index = first; index < call.operands.size(); index++)
 				{
-					auto value = TranslateExpression(*call.operands[index]);
+					const auto parameter = index - first;
+					const auto* expectedType = expected && parameter < expected->size() ? &(*expected)[parameter] : nullptr;
+
+					auto value = TranslateExpression(*call.operands[index], expectedType);
 
 					RequireSingle(value, call.line);
 					value.code = Plain(value);
@@ -1532,6 +2509,55 @@ namespace DecryptionTranslator
 				return arguments;
 			}
 
+			std::string CallArguments(const Symbol& symbol, const std::vector<Value>& arguments, const std::string& functionName, const int line)
+			{
+				if (arguments.size() != symbol.parameterTypes.size())
+					throw TranslationError(line, std::format("{} takes {} arguments", functionName, symbol.parameterTypes.size()));
+
+				std::string code;
+
+				for (size_t index = 0; index < arguments.size(); index++)
+				{
+					for (const auto* key : symbol.parameterKeys[index])
+						Learn(key, arguments[index].Single());
+
+					if (!Compatible(arguments[index].Single(), symbol.parameterTypes[index]))
+						throw TranslationError(line, std::format("argument {} of {} has to be {}, not {}", index + 1, functionName, DescribeType(symbol.parameterTypes[index]), DescribeType(arguments[index].Single())));
+
+					code += (index ? ", " : "") + arguments[index].code;
+				}
+
+				return code;
+			}
+
+			Value TranslateTableCall(const Expression& call, const Symbol& table, const std::string& tableName)
+			{
+				const auto& callee = *call.operands.front();
+				const auto* keyExpression = callee.kind == ExpressionKind::Index ? callee.operands.back().get() : nullptr;
+				const auto arguments = TranslateArguments(call, 1, &table.parameterTypes);
+
+				int64_t integerKey = 0;
+				const bool hasIntegerKey = keyExpression && IsLiteralInteger(*keyExpression, integerKey);
+				const auto* textKey = !keyExpression ? &callee.text : keyExpression->kind == ExpressionKind::String ? &keyExpression->text : nullptr;
+
+				const auto direct = std::ranges::find_if(table.entries, [&](const FunctionEntry& entry) { return table.keyType.kind == Type::Text ? textKey && entry.textKey == *textKey : hasIntegerKey && entry.integerKey == integerKey; });
+
+				const auto argumentCode = CallArguments(table, arguments, tableName, call.line);
+
+				if (direct != table.entries.end())
+					return { std::format("{}({})", direct->code, argumentCode), table.returns, {}, false };
+
+				if (!keyExpression && table.keyType.kind == Type::Text)
+					throw TranslationError(call.line, std::format("{} has no function {}", tableName, callee.text));
+
+				const auto key = keyExpression ? TranslateExpression(*keyExpression) : Value{ dialect.Text(callee.text), { Type::Text } };
+
+				if (!Compatible(RequireSingle(key, call.line), table.keyType))
+					throw TranslationError(call.line, std::format("the keys of {} are {}", tableName, table.keyType.kind == Type::Text ? "strings" : "integers"));
+
+				return { std::format("{}({}{}{})", table.code, Plain(key), argumentCode.empty() ? "" : ", ", argumentCode), table.returns, {}, false };
+			}
+
 			Value TranslateCall(const Expression& call)
 			{
 				const auto& callee = *call.operands.front();
@@ -1539,8 +2565,16 @@ namespace DecryptionTranslator
 				if (const auto builtin = BuiltinOf(callee); !builtin.empty())
 					return TranslateBuiltin(builtin, call);
 
+				if ((callee.kind == ExpressionKind::Index || callee.kind == ExpressionKind::Field) && callee.operands.front()->kind == ExpressionKind::Name)
+				{
+					const auto& tableName = callee.operands.front()->text;
+
+					if (const auto* table = Find(tableName); table && table->kind == Symbol::Kind::FunctionTable)
+						return TranslateTableCall(call, *table, tableName);
+				}
+
 				if (callee.kind != ExpressionKind::Name)
-					throw TranslationError(call.line, "only functions of the script and Bits, Process, math, string and table functions can be called");
+					throw TranslationError(call.line, "only functions of the script, tables of functions and Bits, Process, math, string and table functions can be called");
 
 				const auto* symbol = Find(callee.text);
 
@@ -1553,22 +2587,9 @@ namespace DecryptionTranslator
 				if (!symbol->returnsKnown)
 					throw TranslationError(call.line, std::format("{} can't call itself in generated decryption", callee.text));
 
-				const auto arguments = TranslateArguments(call, 1);
+				const auto arguments = TranslateArguments(call, 1, &symbol->parameterTypes);
 
-				if (arguments.size() != symbol->parameterTypes.size())
-					throw TranslationError(call.line, std::format("{} takes {} arguments", callee.text, symbol->parameterTypes.size()));
-
-				std::string code = symbol->code + "(";
-
-				for (size_t index = 0; index < arguments.size(); index++)
-				{
-					if (arguments[index].Single() != symbol->parameterTypes[index])
-						throw TranslationError(call.line, std::format("argument {} of {} has to be {}, not {}", index + 1, callee.text, DescribeType(symbol->parameterTypes[index]), DescribeType(arguments[index].Single())));
-
-					code += (index ? ", " : "") + arguments[index].code;
-				}
-
-				return { code + ")", symbol->returns, {}, false };
+				return { std::format("{}({})", symbol->code, CallArguments(*symbol, arguments, callee.text, call.line)), symbol->returns, {}, false };
 			}
 
 			Value TranslateBuiltin(const std::string& builtin, const Expression& call)
@@ -1576,22 +2597,36 @@ namespace DecryptionTranslator
 				if (builtin == "Log" || builtin == "print")
 					throw TranslationError(call.line, std::format("{} can only be a statement", builtin));
 
+				if (builtin == "ipairs" || builtin == "pairs")
+					throw TranslationError(call.line, std::format("{} can only be used in a for loop", builtin));
+
+				if (builtin == "error")
+					throw TranslationError(call.line, "error can only be a statement");
+
 				if (!IsKnownBuiltin(builtin))
 					throw TranslationError(call.line, std::format("{} isn't available in generated decryption", builtin));
+
+				if (builtin == "string.format")
+				{
+					if (call.operands.size() < 2)
+						throw TranslationError(call.line, "string.format needs a format");
+
+					return TranslateFormat(*call.operands[1], call, 2);
+				}
 
 				const auto arguments = TranslateArguments(call, 1);
 
 				if (builtin.starts_with("string.") || builtin.starts_with("table."))
 					return TranslateTextCall(builtin, arguments, call.line);
 
-				const auto expectArguments = [&](const size_t count)
+				const auto expectArguments = [&](const size_t minimum, const size_t maximum)
 				{
-					if (arguments.size() != count)
-						throw TranslationError(call.line, std::format("{} takes {} arguments", builtin, count));
+					if (arguments.size() < minimum || arguments.size() > maximum)
+						throw TranslationError(call.line, minimum == maximum ? std::format("{} takes {} arguments", builtin, minimum) : std::format("{} takes {} to {} arguments", builtin, minimum, maximum));
 
 					for (const auto& argument : arguments)
 					{
-						if (argument.Single() != Type::Integer)
+						if (!MayBe(argument.Single(), Type::Integer))
 							throw TranslationError(call.line, std::format("{} takes integers", builtin));
 					}
 				};
@@ -1600,9 +2635,36 @@ namespace DecryptionTranslator
 
 				const bool allConstant = std::ranges::all_of(arguments, &Value::isConstant);
 
+				if (builtin == "tostring")
+				{
+					if (arguments.size() != 1)
+						throw TranslationError(call.line, "tostring takes 1 argument");
+
+					return { TextOf(arguments.front(), call.line), { Type::Text }, {}, false };
+				}
+
+				if (builtin == "Hex")
+				{
+					expectArguments(1, 2);
+
+					const auto digits = FormatInteger(arguments[0].code, formatZero, arguments.size() > 1 ? arguments[1].code : dialect.Zero(), dialect.AllBits(), 'X');
+
+					return { dialect.Joined(dialect.Text("0x"), digits), { Type::Text }, {}, false };
+				}
+
+				if (builtin == "Process.ReadString" || builtin == "Process.ReadWideString")
+				{
+					expectArguments(1, 2);
+
+					const auto maximum = arguments.size() > 1 ? arguments[1].code : dialect.Integer("256");
+					const auto wide = builtin == "Process.ReadWideString" ? "true" : "false";
+
+					return { dialect.Helper("ReadText", std::format("{}, {}, {}", arguments[0].code, maximum, wide)), { Type::Text }, {}, false };
+				}
+
 				if (builtin.starts_with("Bits.Rol") || builtin.starts_with("Bits.Ror"))
 				{
-					expectArguments(2);
+					expectArguments(2, 2);
 
 					const auto function = builtin.starts_with("Bits.Rol") ? "RotateLeft" : "RotateRight";
 
@@ -1611,14 +2673,14 @@ namespace DecryptionTranslator
 
 				if (builtin.starts_with("Bits.Bswap"))
 				{
-					expectArguments(1);
+					expectArguments(1, 1);
 
 					return { dialect.SizedHelper("ByteSwap", width("Bits.Bswap"), arguments[0].code), { Type::Integer }, {}, allConstant };
 				}
 
 				if (builtin == "Bits.Clmul" || builtin == "Bits.ClmulHigh")
 				{
-					expectArguments(2);
+					expectArguments(2, 2);
 
 					const auto function = builtin == "Bits.Clmul" ? "CarrylessMultiply" : "CarrylessMultiplyHigh";
 
@@ -1627,7 +2689,7 @@ namespace DecryptionTranslator
 
 				if (builtin == "math.min" || builtin == "math.max")
 				{
-					expectArguments(2);
+					expectArguments(2, 2);
 
 					const auto function = builtin == "math.min" ? "MinimumInteger" : "MaximumInteger";
 
@@ -1636,12 +2698,12 @@ namespace DecryptionTranslator
 
 				if (builtin == "Process.Base")
 				{
-					expectArguments(0);
+					expectArguments(0, 0);
 
 					return { dialect.ModuleBase(nullptr), { Type::Integer }, {}, false };
 				}
 
-				expectArguments(1);
+				expectArguments(1, 1);
 
 				if (builtin == "Process.ReadPointer" && pointerSize == 4)
 					return { dialect.Read("32", false, arguments[0].code), { Type::Integer }, {}, false };
@@ -1655,11 +2717,171 @@ namespace DecryptionTranslator
 				return { dialect.Read(bits, isSigned, arguments[0].code), { Type::Integer }, {}, false };
 			}
 
+			[[nodiscard]] std::string TextOf(const Value& value, const int line) const
+			{
+				switch (value.Single().kind)
+				{
+				case Type::Integer: return dialect.IntegerText(Plain(value));
+				case Type::Text:
+				case Type::Unknown: return value.code;
+				case Type::Boolean: return dialect.Chosen(Type::Text, value.code, dialect.Text("true"), dialect.Text("false"));
+				default: throw TranslationError(line, std::format("{} can't become a string in generated decryption", DescribeType(value.Single())));
+				}
+			}
+
+			[[nodiscard]] std::string FormatInteger(const std::string& value, const uint64_t flags, const std::string& width, const std::string& precision, const char conversion) const
+			{
+				const auto arguments = std::format("{}, {}, {}, {}, {}", value, dialect.Integer(std::to_string(flags)), width, precision, dialect.Integer(std::to_string(static_cast<int>(conversion))));
+
+				return dialect.Helper("FormatInteger", arguments);
+			}
+
+			Value TranslateFormat(const Expression& formatExpression, const Expression& call, const size_t firstArgument)
+			{
+				if (formatExpression.kind != ExpressionKind::String)
+					throw TranslationError(call.line, "the format of string.format has to be a string literal in generated decryption");
+
+				const auto& format = formatExpression.text;
+				const auto arguments = TranslateArguments(call, firstArgument);
+
+				std::vector<std::string> pieces;
+				std::string literal;
+				size_t argumentIndex = 0;
+
+				const auto flushLiteral = [&]()
+				{
+					if (!literal.empty())
+						pieces.push_back(dialect.Text(literal));
+
+					literal.clear();
+				};
+
+				for (size_t index = 0; index < format.size(); index++)
+				{
+					if (format[index] != '%')
+					{
+						literal += format[index];
+						continue;
+					}
+
+					if (++index >= format.size())
+						throw TranslationError(call.line, "the format ends with a lone '%'");
+
+					if (format[index] == '%')
+					{
+						literal += '%';
+						continue;
+					}
+
+					uint64_t flags = 0;
+
+					for (; index < format.size(); index++)
+					{
+						const auto flag = format[index];
+						const uint64_t bit = flag == '-' ? formatLeft : flag == '0' ? formatZero : flag == '+' ? formatPlus : flag == ' ' ? formatSpace : flag == '#' ? formatAlternate : 0;
+
+						if (!bit)
+							break;
+
+						flags |= bit;
+					}
+
+					int width = 0;
+					int precision = -1;
+
+					for (int digits = 0; index < format.size() && format[index] >= '0' && format[index] <= '9'; index++, digits++)
+					{
+						if (digits == 2)
+							throw TranslationError(call.line, "the width in a format has at most 2 digits");
+
+						width = width * 10 + (format[index] - '0');
+					}
+
+					if (index < format.size() && format[index] == '.')
+					{
+						precision = 0;
+
+						for (int digits = 0; ++index < format.size() && format[index] >= '0' && format[index] <= '9'; digits++)
+						{
+							if (digits == 2)
+								throw TranslationError(call.line, "the precision in a format has at most 2 digits");
+
+							precision = precision * 10 + (format[index] - '0');
+						}
+					}
+
+					if (index >= format.size())
+						throw TranslationError(call.line, "the format ends inside a conversion");
+
+					const auto conversion = format[index];
+
+					if (std::string_view("aAeEfFgG").contains(conversion))
+						throw TranslationError(call.line, std::format("'%{}' formats a floating point number, which generated decryption doesn't have", conversion));
+
+					if (!std::string_view("cdiouxXsq").contains(conversion))
+						throw TranslationError(call.line, std::format("'%{}' isn't a conversion of string.format", conversion));
+
+					if (argumentIndex >= arguments.size())
+						throw TranslationError(call.line, std::format("the format needs more than {} arguments", arguments.size()));
+
+					const auto& argument = arguments[argumentIndex++];
+					const auto& type = argument.Single();
+
+					const auto widthCode = dialect.Integer(std::to_string(width));
+					const auto precisionCode = precision < 0 ? dialect.AllBits() : dialect.Integer(std::to_string(precision));
+
+					flushLiteral();
+
+					if (conversion == 's')
+					{
+						const auto text = TextOf(argument, call.line);
+						const bool isPlain = width == 0 && precision < 0;
+
+						pieces.push_back(isPlain ? text : dialect.Helper("FormatText", std::format("{}, {}, {}, {}", dialect.Borrowed(text), dialect.Integer(std::to_string(flags)), widthCode, precisionCode)));
+						continue;
+					}
+
+					if (conversion == 'q')
+					{
+						if (MayBe(type, Type::Text) && type.kind != Type::Unknown)
+						{
+							pieces.push_back(dialect.Helper("QuoteText", dialect.Borrowed(argument.code)));
+							continue;
+						}
+
+						if (!MayBe(type, Type::Integer))
+							throw TranslationError(call.line, std::format("'%q' takes a string or an integer, not {}", DescribeType(type)));
+
+						const auto isSmallest = dialect.Equal(Type::Integer, argument.code, dialect.Integer("0x8000000000000000"), true);
+
+						pieces.push_back(dialect.Chosen(Type::Text, isSmallest, dialect.Text("0x8000000000000000"), FormatInteger(argument.code, 0, dialect.Zero(), dialect.AllBits(), 'd')));
+						continue;
+					}
+
+					if (!MayBe(type, Type::Integer))
+						throw TranslationError(call.line, std::format("'%{}' takes an integer, not {}", conversion, DescribeType(type)));
+
+					pieces.push_back(FormatInteger(argument.code, flags, widthCode, precisionCode, conversion));
+				}
+
+				flushLiteral();
+
+				if (pieces.empty())
+					return { dialect.Text({}), { Type::Text }, {}, false };
+
+				auto code = pieces.front();
+
+				for (size_t index = 1; index < pieces.size(); index++)
+					code = dialect.Joined(code, pieces[index]);
+
+				return { code, { Type::Text }, {}, false };
+			}
+
 			[[nodiscard]] std::string BorrowedCode(const Value& value) const { return value.borrowed.empty() ? dialect.Borrowed(value.code) : value.borrowed; }
 
 			Value TranslateTextCall(const std::string& function, const std::vector<Value>& arguments, const int line) const
 			{
-				const auto expectArguments = [&](const Type firstType, const Type otherType, const size_t minimum, const size_t maximum)
+				const auto expectArguments = [&](const ValueType& firstType, const ValueType& otherType, const size_t minimum, const size_t maximum)
 				{
 					if (arguments.size() < minimum || arguments.size() > maximum)
 						throw TranslationError(
@@ -1667,9 +2889,9 @@ namespace DecryptionTranslator
 
 					for (size_t index = 0; index < arguments.size(); index++)
 					{
-						const auto expected = index == 0 ? firstType : otherType;
+						const auto& expected = index == 0 ? firstType : otherType;
 
-						if (arguments[index].Single() != expected)
+						if (!Compatible(arguments[index].Single(), expected))
 							throw TranslationError(line, std::format("argument {} of {} has to be {}, not {}", index + 1, function, DescribeType(expected), DescribeType(arguments[index].Single())));
 					}
 				};
@@ -1680,7 +2902,7 @@ namespace DecryptionTranslator
 
 					for (const auto& argument : arguments)
 					{
-						if (argument.Single() != Type::Integer)
+						if (!MayBe(argument.Single(), Type::Integer))
 							throw TranslationError(line, "string.char takes integers");
 
 						characters += (characters.empty() ? "" : ", ") + argument.code;
@@ -1712,7 +2934,7 @@ namespace DecryptionTranslator
 
 				if (function == "table.concat")
 				{
-					expectArguments(Type::TextTable, Type::Text, 1, 2);
+					expectArguments(ValueType::TableOf(Type::Integer, Type::Text), Type::Text, 1, 2);
 
 					return { dialect.Helper("JoinText", BorrowedCode(arguments[0]) + ", " + (arguments.size() > 1 ? BorrowedCode(arguments[1]) : dialect.Borrowed(dialect.Text({})))), { Type::Text }, {}, false };
 				}
@@ -1730,19 +2952,23 @@ namespace DecryptionTranslator
 				if (operation == "#")
 				{
 					const auto value = TranslateExpression(*expression.operands.front());
+					const auto& type = value.Single();
 
-					if (IsTable(value.Single()))
-						return { dialect.TableLength(value.Place()), { Type::Integer }, {}, false };
+					if (type.kind == Type::Table)
+						return { type.Key().kind == Type::Text ? dialect.Zero() : dialect.TableLength(value.Place()), { Type::Integer }, {}, false };
 
-					if (value.Single() != Type::Text)
-						throw TranslationError(expression.line, std::format("'#' needs a string or a table, not {}", DescribeType(value.Single())));
+					if (type.kind == Type::Unknown)
+						return { "0", { Type::Integer }, {}, false };
+
+					if (type.kind != Type::Text)
+						throw TranslationError(expression.line, std::format("'#' needs a string or a table, not {}", DescribeType(type)));
 
 					return { dialect.TextLength(value.Place()), { Type::Integer }, {}, false };
 				}
 
 				const auto operand = TranslateExpression(*expression.operands.front());
 
-				if (operand.Single() != Type::Integer)
+				if (!MayBe(operand.Single(), Type::Integer))
 					throw TranslationError(expression.line, std::format("'{}' needs an integer", operation));
 
 				if (operation == "-")
@@ -1762,21 +2988,39 @@ namespace DecryptionTranslator
 				{
 					const auto condition = TranslateExpression(*leftExpression.operands[0]);
 					const auto whenTrue = TranslateExpression(*leftExpression.operands[1]);
-					const auto whenFalse = TranslateExpression(*expression.operands[1]);
+					const auto whenFalse = TranslateExpression(*expression.operands[1], &whenTrue.Single());
 
-					const bool allBoolean = condition.Single() == Type::Boolean && whenTrue.Single() == Type::Boolean && whenFalse.Single() == Type::Boolean;
+					const bool allBoolean = condition.Single().kind == Type::Boolean && whenTrue.Single().kind == Type::Boolean && whenFalse.Single().kind == Type::Boolean;
 
 					if (!allBoolean)
 					{
-						if (condition.Single() != Type::Boolean && condition.presenceCode.empty())
-							throw TranslationError(expression.line, "the condition of 'a and b or c' has to be a boolean");
-
-						if (whenTrue.Single() != whenFalse.Single())
+						if (!Compatible(whenTrue.Single(), whenFalse.Single()))
 							throw TranslationError(expression.line, "both results of 'a and b or c' have to be the same kind");
 
-						const auto conditionCode = condition.presenceCode.empty() ? condition.code : condition.presenceCode;
+						const auto type = Merge(whenTrue.Single(), whenFalse.Single());
 
-						return { dialect.Chosen(whenTrue.Single(), conditionCode, whenTrue.code, whenFalse.code), whenTrue.types, {}, condition.isConstant && whenTrue.isConstant && whenFalse.isConstant };
+						return { dialect.Chosen(type, ConditionOf(condition, expression.line), whenTrue.code, whenFalse.code), { type }, {}, condition.isConstant && whenTrue.isConstant && whenFalse.isConstant };
+					}
+				}
+
+				if (operation == "or")
+				{
+					const auto left = TranslateExpression(leftExpression);
+					const auto& leftType = left.Single();
+
+					if (leftType.kind != Type::Boolean && leftType.kind != Type::Unknown)
+					{
+						const auto right = TranslateExpression(*expression.operands[1], &leftType);
+
+						if (!Compatible(leftType, right.Single()))
+							throw TranslationError(expression.line, "both sides of 'a or b' have to be the same kind");
+
+						if (left.presenceCode.empty() && !leftType.IsHandle())
+							return left;
+
+						const auto type = Merge(leftType, right.Single());
+
+						return { dialect.Chosen(type, ConditionOf(left, expression.line), left.code, right.code), { type }, {}, false };
 					}
 				}
 
@@ -1793,27 +3037,38 @@ namespace DecryptionTranslator
 				const auto left = TranslateExpression(*expression.operands[0]);
 				const auto right = TranslateExpression(*expression.operands[1]);
 
+				const auto& leftType = left.Single();
+				const auto& rightType = right.Single();
+
 				if (operation == "==" || operation == "~=")
 				{
 					const bool equal = operation == "==";
 
-					if (left.Single() == Type::Nil || right.Single() == Type::Nil)
+					if (leftType.kind == Type::Nil || rightType.kind == Type::Nil)
 					{
-						const auto& other = left.Single() == Type::Nil ? right : left;
+						const auto& other = leftType.kind == Type::Nil ? right : left;
 
-						if (other.presenceCode.empty())
-							throw TranslationError(expression.line, "only table entries can be compared with nil");
+						if (other.Single().kind == Type::Unknown)
+							return { "true", { Type::Boolean }, {}, false };
 
-						return { equal ? dialect.Not(other.presenceCode) : other.presenceCode, { Type::Boolean }, {}, false };
+						if (other.presenceCode.empty() && !other.Single().IsHandle())
+							throw TranslationError(expression.line, "only table entries, tables and variables that can be nil can be compared with nil");
+
+						const auto presence = other.presenceCode.empty() ? dialect.Present(other.code) : other.presenceCode;
+
+						return { equal ? dialect.Not(presence) : presence, { Type::Boolean }, {}, false };
 					}
 
-					if (left.Single() != right.Single() || IsTable(left.Single()))
+					if (leftType.kind == Type::Unknown || rightType.kind == Type::Unknown)
+						return { "true", { Type::Boolean }, {}, false };
+
+					if (leftType != rightType || leftType.IsHandle())
 						throw TranslationError(expression.line, "only integers, booleans or strings of the same kind can be compared");
 
-					return { dialect.Equal(left.Single(), Operand(left, right), Operand(right, left), equal), { Type::Boolean }, {}, left.isConstant && right.isConstant };
+					return { dialect.Equal(leftType.kind, Operand(left, right), Operand(right, left), equal), { Type::Boolean }, {}, left.isConstant && right.isConstant };
 				}
 
-				if (left.Single() != Type::Integer || right.Single() != Type::Integer)
+				if (!MayBe(leftType, Type::Integer) || !MayBe(rightType, Type::Integer))
 					throw TranslationError(expression.line, std::format("'{}' compares integers", operation));
 
 				return { dialect.Compared(operation, Plain(left), Plain(right)), { Type::Boolean }, {}, left.isConstant && right.isConstant };
@@ -1821,10 +3076,10 @@ namespace DecryptionTranslator
 
 			[[nodiscard]] std::string JoinedOperand(const Value& value, const int line) const
 			{
-				if (value.Single() == Type::Integer)
+				if (value.Single().kind == Type::Integer)
 					return dialect.IntegerText(Plain(value));
 
-				if (value.Single() != Type::Text)
+				if (!MayBe(value.Single(), Type::Text))
 					throw TranslationError(line, std::format("'..' needs strings or integers, not {}", DescribeType(value.Single())));
 
 				return value.code;
@@ -1849,7 +3104,7 @@ namespace DecryptionTranslator
 				if (operation == "..")
 					return { dialect.Joined(JoinedOperand(left, expression.line), JoinedOperand(right, expression.line)), { Type::Text }, {}, false };
 
-				if (left.Single() != Type::Integer || right.Single() != Type::Integer)
+				if (!MayBe(left.Single(), Type::Integer) || !MayBe(right.Single(), Type::Integer))
 					throw TranslationError(expression.line, std::format("'{}' needs integers", operation));
 
 				const bool isConstant = left.isConstant && right.isConstant;
@@ -1890,7 +3145,7 @@ namespace DecryptionTranslator
 
 	std::string_view HelperIncludes()
 	{
-		return "#include <algorithm>\n#include <bit>\n#include <cstdint>\n#include <initializer_list>\n#include <string>\n#include <tuple>\n#include <unordered_map>\n#include <utility>\n";
+		return "#include <algorithm>\n#include <array>\n#include <bit>\n#include <cstdint>\n#include <initializer_list>\n#include <memory>\n#include <string>\n#include <tuple>\n#include <type_traits>\n#include <unordered_map>\n#include <utility>\n#include <vector>\n";
 	}
 
 	std::string_view HelperFunctions()
@@ -1910,14 +3165,32 @@ namespace DecryptionTranslator
 		if (!chunk)
 			return std::unexpected(chunk.error());
 
-		try
+		Inference inference;
+
+		for (int pass = 0; pass < maximumPasses; pass++)
 		{
-			return Translator(options).Run(*chunk);
+			inference.hasChanged = false;
+
+			try
+			{
+				auto code = Translator(options, inference).Run(*chunk);
+
+				if (inference.hasChanged)
+					continue;
+
+				if (inference.isStrict)
+					return code;
+
+				inference.isStrict = true;
+			}
+			catch (const std::exception& error)
+			{
+				if (!inference.hasChanged)
+					return std::unexpected(std::string(error.what()));
+			}
 		}
-		catch (const std::exception& error)
-		{
-			return std::unexpected(std::string(error.what()));
-		}
+
+		return std::unexpected(std::string("the kinds of the script's values can't be found out"));
 	}
 
 	std::vector<std::string> HookNames(const std::string_view source)

@@ -329,7 +329,13 @@ namespace
 		uint32_t index = 0;
 		std::memcpy(&index, bytes.data() + indexOffset, sizeof(index));
 
-		auto text = isPool ? ReadPoolName(index) : ReadLegacyName(index);
+		std::string text;
+
+		if constexpr (SDKDecryption::hasResolveHook)
+			text = SDKDecryption::GNamesResolve(index);
+
+		if (text.empty())
+			text = isPool ? ReadPoolName(index) : ReadLegacyName(index);
 
 		if constexpr (Offsets::Name::Number >= 0)
 		{

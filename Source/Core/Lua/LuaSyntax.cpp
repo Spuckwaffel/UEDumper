@@ -723,12 +723,26 @@ namespace LuaSyntax
 
 				while (!Accept("}"))
 				{
-					if (Current().kind == TokenKind::Name && index + 1 < tokens.size() && tokens[index + 1].text == "=")
-						throw SyntaxError(Current().line, "only list tables like {1, 2, 3} are supported");
+					const bool hasNameKey = Current().kind == TokenKind::Name && index + 1 < tokens.size() && tokens[index + 1].text == "=";
 
-					if (Is("["))
-						throw SyntaxError(Current().line, "only list tables like {1, 2, 3} are supported");
+					ExpressionPointer key;
 
+					if (hasNameKey)
+					{
+						key = MakeExpression(ExpressionKind::String, Current().line);
+						key->text = ExpectName("as the table key");
+
+						Expect("=", "after the table key");
+					}
+					else if (Accept("["))
+					{
+						key = ParseExpression();
+
+						Expect("]", "to close the table key");
+						Expect("=", "after the table key");
+					}
+
+					table->keys.push_back(std::move(key));
 					table->operands.push_back(ParseExpression());
 
 					if (!Accept(",") && !Accept(";"))

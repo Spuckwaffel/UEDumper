@@ -33,18 +33,6 @@ namespace DecryptionExporter
 
 		std::expected<std::optional<Hook>, std::string> DescribeHook(const std::string& hookName, const std::vector<std::string>& scriptHooks, const std::vector<std::string>& memberHookNames)
 		{
-			constexpr std::array<std::string_view, 6> nameHookNames{ "GNames.Block", "GNames.Entry", "GNames.EntryAddress", "FName.Header", Decryption::characterHookName, Decryption::nameEntryHook };
-
-			if (hookName == Decryption::resolveHookName)
-			{
-				if (std::ranges::none_of(scriptHooks, [&nameHookNames](const std::string& name) { return std::ranges::contains(nameHookNames, name); }))
-					return std::unexpected(std::format("{} can't be translated; decrypt names with Decrypt[\"{}\"] = function(bytes, index)", hookName, Decryption::nameEntryHook));
-
-				Logger::Log(LogLevel::Warning, "DECRYPTION", "%s can't be translated and is left out; the generated code reads names with the other name hooks", hookName.c_str());
-
-				return std::nullopt;
-			}
-
 			Hook hook{ .functionName = DecryptionWriter::HookFunctionName(hookName) };
 
 			if (hookName == Decryption::characterHookName)
@@ -57,6 +45,15 @@ namespace DecryptionExporter
 				hook.parameterNames = { "bytes", "index" };
 				hook.parameterTypes = { Type::Text, Type::Integer };
 				hook.returnType = Type::Text;
+			}
+			else if (hookName == Decryption::resolveHookName)
+			{
+				constexpr std::array<std::string_view, 6> nameHookNames{ "GNames.Block", "GNames.Entry", "GNames.EntryAddress", "FName.Header", Decryption::characterHookName, Decryption::nameEntryHook };
+
+				hook.parameterNames = { "index" };
+				hook.parameterTypes = { Type::Integer };
+				hook.returnType = Type::Text;
+				hook.isOptional = std::ranges::any_of(scriptHooks, [&nameHookNames](const std::string& name) { return std::ranges::contains(nameHookNames, name); });
 			}
 			else if (!std::ranges::contains(Decryption::pointNames, hookName) && !std::ranges::contains(memberHookNames, hookName))
 			{
@@ -97,6 +94,9 @@ namespace DecryptionExporter
 
 		if (!code)
 			return std::unexpected(std::format("{} can't be translated: {}", scriptPath.string(), code.error()));
+
+		for (const auto& skippedHook : code->skippedHooks)
+			Logger::Log(LogLevel::Warning, "DECRYPTION", "Leaving out %s; the generated code reads names with the other name hooks", skippedHook.c_str());
 
 		return code;
 	}

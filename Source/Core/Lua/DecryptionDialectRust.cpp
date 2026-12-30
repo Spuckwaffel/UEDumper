@@ -1,13 +1,12 @@
 #include "Core/Lua/DecryptionDialect.hpp"
 
-#include <array>
 #include <format>
 
 namespace DecryptionTranslator
 {
 	namespace
 	{
-		constexpr std::array<std::string_view, 97> reservedNames{
+		constexpr std::string_view reservedNames[]{
 			"as",
 			"async",
 			"await",
@@ -77,9 +76,10 @@ namespace DecryptionTranslator
 			"Clone",
 			"Copy",
 			"Iterator",
-			"Table",
-			"TextTable",
 			"BasicTable",
+			"Record",
+			"Entries",
+			"fields",
 			"Shared",
 			"InitializeScript",
 			"signed",
@@ -105,32 +105,71 @@ namespace DecryptionTranslator
 			"join_text",
 			"steps",
 			"width_mask",
+			"padded_text",
+			"format_integer",
+			"format_text",
+			"quote_text",
+			"read_text",
 		};
 
 		constexpr const char* helperFunctions = R"(
-#[derive(Clone, Default)]
-pub struct BasicTable<T> {
-    entries: std::collections::HashMap<u64, T>,
+type Entries<K, V> = std::sync::Arc<std::sync::Mutex<std::collections::HashMap<K, V>>>;
+
+pub struct BasicTable<K, V>(Option<Entries<K, V>>);
+
+impl<K, V> Clone for BasicTable<K, V> {
+    fn clone(&self) -> Self {
+        Self(self.0.clone())
+    }
 }
 
-pub type Table = BasicTable<u64>;
-pub type TextTable = BasicTable<Vec<u8>>;
+impl<K, V> Default for BasicTable<K, V> {
+    fn default() -> Self {
+        Self(None)
+    }
+}
 
-impl<T: Clone + Default> BasicTable<T> {
-    fn from_values(values: Vec<T>) -> Self {
-        Self { entries: (1..).zip(values).collect() }
+impl<K: std::hash::Hash + Eq + Clone, V: Clone + Default> BasicTable<K, V> {
+    fn from_pairs(pairs: Vec<(K, V)>) -> Self {
+        Self(Some(std::sync::Arc::new(std::sync::Mutex::new(pairs.into_iter().collect()))))
     }
 
-    fn get(&self, key: u64) -> T {
-        self.entries.get(&key).cloned().unwrap_or_default()
+    fn get(&self, key: K) -> V {
+        self.0.as_ref().and_then(|entries| entries.lock().unwrap().get(&key).cloned()).unwrap_or_default()
     }
 
-    fn has(&self, key: u64) -> bool {
-        self.entries.contains_key(&key)
+    fn has(&self, key: K) -> bool {
+        self.0.as_ref().is_some_and(|entries| entries.lock().unwrap().contains_key(&key))
+    }
+
+    fn set(&self, key: K, value: V) {
+        if let Some(entries) = &self.0 {
+            entries.lock().unwrap().insert(key, value);
+        }
+    }
+
+    fn erase(&self, key: K) {
+        if let Some(entries) = &self.0 {
+            entries.lock().unwrap().remove(&key);
+        }
+    }
+
+    fn present(&self) -> bool {
+        self.0.is_some()
+    }
+
+    fn pairs(&self) -> Vec<(K, V)> {
+        self.0.as_ref().map_or_else(Vec::new, |entries| entries.lock().unwrap().iter().map(|(key, value)| (key.clone(), value.clone())).collect())
+    }
+}
+
+impl<V: Clone + Default> BasicTable<u64, V> {
+    fn from_values(values: Vec<V>) -> Self {
+        Self::from_pairs((1..).zip(values).collect())
     }
 
     fn length(&self) -> u64 {
-        let mut length = self.entries.len() as u64;
+        let mut length = self.0.as_ref().map_or(0, |entries| entries.lock().unwrap().len() as u64);
 
         while length > 0 && !self.has(length) {
             length -= 1;
@@ -139,12 +178,49 @@ impl<T: Clone + Default> BasicTable<T> {
         length
     }
 
-    fn set(&mut self, key: u64, value: T) {
-        self.entries.insert(key, value);
+    fn sequence(&self) -> Vec<(u64, V)> {
+        let mut sequence = Vec::new();
+
+        while self.has(sequence.len() as u64 + 1) {
+            let key = sequence.len() as u64 + 1;
+            sequence.push((key, self.get(key)));
+        }
+
+        sequence
+    }
+}
+
+pub struct Record<T>(Option<std::sync::Arc<std::sync::Mutex<T>>>);
+
+impl<T> Clone for Record<T> {
+    fn clone(&self) -> Self {
+        Self(self.0.clone())
+    }
+}
+
+impl<T> Default for Record<T> {
+    fn default() -> Self {
+        Self(None)
+    }
+}
+
+impl<T> Record<T> {
+    fn new(fields: T) -> Self {
+        Self(Some(std::sync::Arc::new(std::sync::Mutex::new(fields))))
     }
 
-    fn erase(&mut self, key: u64) {
-        self.entries.remove(&key);
+    fn read<R: Default>(&self, read: impl FnOnce(&T) -> R) -> R {
+        self.0.as_ref().map_or_else(R::default, |fields| read(&fields.lock().unwrap()))
+    }
+
+    fn assign<V>(&self, value: V, assign: impl FnOnce(&mut T, V)) {
+        if let Some(fields) = &self.0 {
+            assign(&mut fields.lock().unwrap(), value);
+        }
+    }
+
+    fn present(&self) -> bool {
+        self.0.is_some()
     }
 }
 
@@ -162,28 +238,6 @@ impl<T: Clone + Default> Shared<T> {
 
     fn assign(&self, value: T) {
         *self.0.write().unwrap() = Some(value);
-    }
-}
-
-impl<T: Clone + Default> Shared<BasicTable<T>> {
-    fn get(&self, key: u64) -> T {
-        self.0.read().unwrap().as_ref().map_or_else(T::default, |table| table.get(key))
-    }
-
-    fn has(&self, key: u64) -> bool {
-        self.0.read().unwrap().as_ref().is_some_and(|table| table.has(key))
-    }
-
-    fn length(&self) -> u64 {
-        self.0.read().unwrap().as_ref().map_or(0, |table| table.length())
-    }
-
-    fn set(&self, key: u64, value: T) {
-        self.0.write().unwrap().get_or_insert_with(Default::default).set(key, value);
-    }
-
-    fn erase(&self, key: u64) {
-        self.0.write().unwrap().get_or_insert_with(Default::default).erase(key);
     }
 }
 
@@ -328,10 +382,123 @@ fn text_characters(characters: &[u64]) -> Vec<u8> {
     characters.iter().map(|character| *character as u8).collect()
 }
 
-fn join_text(parts: &TextTable, separator: &[u8]) -> Vec<u8> {
+fn join_text(parts: &BasicTable<u64, Vec<u8>>, separator: &[u8]) -> Vec<u8> {
     let parts: Vec<Vec<u8>> = (1..=parts.length()).map(|index| parts.get(index)).collect();
 
     parts.join(separator)
+}
+
+fn padded_text(text: Vec<u8>, flags: u64, width: u64) -> Vec<u8> {
+    if text.len() as u64 >= width {
+        return text;
+    }
+
+    let padding = vec![b' '; (width - text.len() as u64) as usize];
+
+    if flags & 1 != 0 { [text, padding].concat() } else { [padding, text].concat() }
+}
+
+fn format_integer(value: u64, flags: u64, width: u64, precision: u64, conversion: u64) -> Vec<u8> {
+    let conversion = conversion as u8;
+
+    if conversion == b'c' {
+        return padded_text(vec![value as u8], flags, width);
+    }
+
+    let is_signed = conversion == b'd' || conversion == b'i';
+    let is_negative = is_signed && signed(value) < 0;
+    let base = match conversion {
+        b'o' => 8,
+        b'x' | b'X' => 16,
+        _ => 10,
+    };
+    let digit_characters: &[u8] = if conversion == b'X' { b"0123456789ABCDEF" } else { b"0123456789abcdef" };
+
+    let mut digits = Vec::new();
+    let mut magnitude = if is_negative { value.wrapping_neg() } else { value };
+
+    while magnitude != 0 {
+        digits.insert(0, digit_characters[(magnitude % base) as usize]);
+        magnitude /= base;
+    }
+
+    if digits.is_empty() && precision != 0 {
+        digits.push(b'0');
+    }
+
+    if precision != u64::MAX && (digits.len() as u64) < precision {
+        digits = [vec![b'0'; (precision - digits.len() as u64) as usize], digits].concat();
+    }
+
+    if flags & 16 != 0 && base == 8 && digits.first() != Some(&b'0') {
+        digits.insert(0, b'0');
+    }
+
+    let mut prefix: Vec<u8> = if is_negative {
+        b"-".to_vec()
+    } else if is_signed && flags & 4 != 0 {
+        b"+".to_vec()
+    } else if is_signed && flags & 8 != 0 {
+        b" ".to_vec()
+    } else {
+        Vec::new()
+    };
+
+    if flags & 16 != 0 && base == 16 && value != 0 {
+        prefix.extend_from_slice(if conversion == b'X' { b"0X" } else { b"0x" });
+    }
+
+    let pads_with_zeros = flags & 2 != 0 && flags & 1 == 0 && precision == u64::MAX;
+    let length = (prefix.len() + digits.len()) as u64;
+
+    if pads_with_zeros && length < width {
+        digits = [vec![b'0'; (width - length) as usize], digits].concat();
+    }
+
+    padded_text([prefix, digits].concat(), flags, width)
+}
+
+fn format_text(text: &[u8], flags: u64, width: u64, precision: u64) -> Vec<u8> {
+    let end = if precision < text.len() as u64 { precision as usize } else { text.len() };
+
+    padded_text(text[..end].to_vec(), flags, width)
+}
+
+fn quote_text(text: &[u8]) -> Vec<u8> {
+    let mut quoted = vec![b'"'];
+
+    for (index, &byte) in text.iter().enumerate() {
+        let next_is_digit = text.get(index + 1).is_some_and(|next| next.is_ascii_digit());
+
+        if byte == b'"' || byte == b'\\' || byte == b'\n' {
+            quoted.extend_from_slice(&[b'\\', byte]);
+        } else if byte < 0x20 || byte == 0x7F {
+            quoted.push(b'\\');
+            quoted.extend_from_slice(if next_is_digit { format!("{:03}", byte) } else { byte.to_string() }.as_bytes());
+        } else {
+            quoted.push(byte);
+        }
+    }
+
+    quoted.push(b'"');
+    quoted
+}
+
+fn read_text(address: u64, maximum: u64, wide: bool) -> Vec<u8> {
+    let size: u32 = if wide { 2 } else { 1 };
+    let mut units = Vec::new();
+
+    for index in 0..maximum {
+        let unit = read_unsigned(size * 8, address.wrapping_add(index * size as u64));
+
+        if unit == 0 {
+            break;
+        }
+
+        units.push(unit as u16);
+    }
+
+    if wide { String::from_utf16_lossy(&units).into_bytes() } else { units.iter().map(|unit| *unit as u8).collect() }
 }
 )";
 
@@ -340,19 +507,17 @@ fn join_text(parts: &TextTable, separator: &[u8]) -> Vec<u8> {
 		public:
 			[[nodiscard]] std::span<const std::string_view> ReservedNames() const override { return reservedNames; }
 
-			[[nodiscard]] std::string TypeName(const Type type) const override
+			[[nodiscard]] std::string TypeName(const ValueType& type) const override
 			{
-				switch (type)
+				switch (type.kind)
 				{
-				case Type::Integer: return "u64";
 				case Type::Boolean: return "bool";
 				case Type::Text: return "Vec<u8>";
-				case Type::Table: return "Table";
-				case Type::TextTable: return "TextTable";
+				case Type::Table: return std::format("BasicTable<{}, {}>", TypeName(type.Key()), TypeName(type.Element()));
+				case Type::Record: return std::format("Record<{}>", RecordName(type));
 				case Type::Nil: return "()";
+				default: return "u64";
 				}
-
-				return "()";
 			}
 
 			[[nodiscard]] std::string Integer(const std::string& text) const override { return (text.starts_with("0X") ? "0x" + text.substr(2) : text) + "u64"; }
@@ -377,17 +542,51 @@ fn join_text(parts: &TextTable, separator: &[u8]) -> Vec<u8> {
 				return std::format("b\"{}\".to_vec()", escaped);
 			}
 
-			[[nodiscard]] std::string Table(const Type type, const std::string& elements) const override { return elements.empty() ? TypeName(type) + "::default()" : std::format("{}::from_values(vec![{}])", TypeName(type), elements); }
+			[[nodiscard]] std::string Table(const ValueType& type, const std::string& elements) const override { return std::format("{}::from_values(vec![{}])", Path(type), elements); }
+
+			[[nodiscard]] std::string KeyedTable(const ValueType& type, const std::vector<std::pair<std::string, std::string>>& entries) const override
+			{
+				std::string pairs;
+
+				for (const auto& [key, value] : entries)
+					pairs += std::format("{}({}, {})", pairs.empty() ? "" : ", ", key, value);
+
+				return std::format("{}::from_pairs(vec![{}])", Path(type), pairs);
+			}
+
+			[[nodiscard]] std::string Record(const ValueType& type, const std::vector<std::string>& values) const override
+			{
+				std::string fields;
+
+				for (size_t index = 0; index < values.size(); index++)
+					fields += std::format("{}{}: {}", index ? ", " : "", type.fields[index], values[index]);
+
+				return std::format("Record::new({} {{ {} }})", RecordName(type), fields);
+			}
+
+			[[nodiscard]] std::string RecordDefinition(const ValueType& type) const override
+			{
+				std::string fields;
+
+				for (size_t index = 0; index < type.fields.size(); index++)
+					fields += std::format("\t\tpub {}: {},\n", type.fields[index], TypeName(type.parts[index]));
+
+				return std::format("\t#[derive(Clone, Default)]\n\tpub struct {} {{\n{}\t}}\n", RecordName(type), fields);
+			}
+
+			[[nodiscard]] std::string Null(const ValueType&) const override { return "Default::default()"; }
 
 			[[nodiscard]] std::string Value(const Variable& variable) const override
 			{
 				if (variable.isShared)
 					return variable.code + ".value()";
 
-				return variable.type == Type::Integer || variable.type == Type::Boolean ? variable.code : variable.code + ".clone()";
+				return variable.type.IsCopyable() ? variable.code : variable.code + ".clone()";
 			}
 
-			[[nodiscard]] std::string Borrowed(const Variable& variable) const override { return "&" + (variable.isShared ? variable.code + ".value()" : variable.code); }
+			[[nodiscard]] std::string Place(const Variable& variable) const override { return variable.isShared ? variable.code + ".value()" : variable.code; }
+
+			[[nodiscard]] std::string Borrowed(const Variable& variable) const override { return "&" + Place(variable); }
 
 			[[nodiscard]] std::string Borrowed(const std::string& code) const override { return "&" + code; }
 
@@ -400,6 +599,10 @@ fn join_text(parts: &TextTable, separator: &[u8]) -> Vec<u8> {
 			[[nodiscard]] std::string TableLength(const std::string& table) const override { return table + ".length()"; }
 
 			[[nodiscard]] std::string TextLength(const std::string& text) const override { return std::format("({}.len() as u64)", text); }
+
+			[[nodiscard]] std::string Field(const std::string& record, const std::string& field) const override { return std::format("{}.read(|fields| fields.{}.clone())", record, field); }
+
+			[[nodiscard]] std::string Present(const std::string& handle) const override { return handle + ".present()"; }
 
 			[[nodiscard]] std::string Negated(const std::string& value, bool) const override { return value + ".wrapping_neg()"; }
 
@@ -424,7 +627,7 @@ fn join_text(parts: &TextTable, separator: &[u8]) -> Vec<u8> {
 
 			[[nodiscard]] std::string Logical(const bool isAnd, const std::string& left, const std::string& right) const override { return std::format("({} {} {})", left, isAnd ? "&&" : "||", right); }
 
-			[[nodiscard]] std::string Chosen(Type, const std::string& condition, const std::string& whenTrue, const std::string& whenFalse) const override
+			[[nodiscard]] std::string Chosen(const ValueType&, const std::string& condition, const std::string& whenTrue, const std::string& whenFalse) const override
 			{
 				return std::format("(if {} {{ {} }} else {{ {} }})", condition, whenTrue, whenFalse);
 			}
@@ -447,7 +650,7 @@ fn join_text(parts: &TextTable, separator: &[u8]) -> Vec<u8> {
 
 			[[nodiscard]] std::string Constant(const Variable& variable, const std::string& value) const override { return std::format("const {}: {} = {};", variable.code, TypeName(variable.type), value); }
 
-			[[nodiscard]] std::string Function(const std::string& name, const std::vector<Parameter>& parameters, const std::vector<Type>& returns, const std::string& body) const override
+			[[nodiscard]] std::string Function(const std::string& name, const std::vector<Parameter>& parameters, const std::vector<ValueType>& returns, const std::string& body) const override
 			{
 				std::string signature;
 
@@ -456,7 +659,7 @@ fn join_text(parts: &TextTable, separator: &[u8]) -> Vec<u8> {
 
 				std::string returnType;
 
-				for (const auto type : returns)
+				for (const auto& type : returns)
 					returnType += (returnType.empty() ? "" : ", ") + TypeName(type);
 
 				if (!returns.empty())
@@ -502,6 +705,11 @@ fn join_text(parts: &TextTable, separator: &[u8]) -> Vec<u8> {
 
 			[[nodiscard]] std::string EntryErased(const std::string& table, const std::string& key) const override { return std::format("{}.erase({});", table, key); }
 
+			[[nodiscard]] std::string FieldAssigned(const std::string& record, const std::string& field, const std::string& value) const override
+			{
+				return std::format("{}.assign({}, |fields, value| fields.{} = value);", record, value, field);
+			}
+
 			[[nodiscard]] std::string Evaluated(const std::string& code) const override { return std::format("let _ = {};", code); }
 
 			[[nodiscard]] std::string If(const std::string& indent, const std::string& condition) const override { return std::format("{}if {} {{\n", indent, condition); }
@@ -513,6 +721,11 @@ fn join_text(parts: &TextTable, separator: &[u8]) -> Vec<u8> {
 			[[nodiscard]] std::string While(const std::string& indent, const std::string& condition) const override { return std::format("{}while {} {{\n", indent, condition); }
 
 			[[nodiscard]] std::string For(const std::string& indent, const Loop& loop) const override { return std::format("{}for mut {} in steps({}, {}, {}) {{\n", indent, loop.variable, loop.start, loop.limit, loop.step); }
+
+			[[nodiscard]] std::string ForEach(const std::string& indent, const Iteration& iteration) const override
+			{
+				return std::format("{}for (mut {}, mut {}) in {}.{}() {{\n", indent, iteration.key, iteration.value, iteration.table, iteration.isOrdered ? "sequence" : "pairs");
+			}
 
 			[[nodiscard]] std::string Return(const std::vector<std::string>& values) const override
 			{
@@ -527,11 +740,19 @@ fn join_text(parts: &TextTable, separator: &[u8]) -> Vec<u8> {
 				return values.size() == 1 ? std::format("return {};", joined) : std::format("return ({});", joined);
 			}
 
-			[[nodiscard]] std::string ReturnDefault(const std::vector<Type>& types) const override { return types.empty() ? "return;" : "return Default::default();"; }
+			[[nodiscard]] std::string ReturnDefault(const std::vector<ValueType>& types) const override { return types.empty() ? "return;" : "return Default::default();"; }
 
 			[[nodiscard]] std::string_view HelperFunctions() const override { return helperFunctions; }
 
 		private:
+			[[nodiscard]] std::string Path(const ValueType& type) const
+			{
+				auto name = TypeName(type);
+				name.insert(name.find('<'), "::");
+
+				return name;
+			}
+
 			[[nodiscard]] static std::string Escaped(const std::string& text)
 			{
 				std::string escaped;

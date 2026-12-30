@@ -23,8 +23,9 @@ namespace DecryptionTranslator
 		Boolean,
 		Text,
 		Table,
-		TextTable,
+		Record,
 		Nil,
+		Unknown,
 	};
 
 	struct Hook
@@ -34,6 +35,7 @@ namespace DecryptionTranslator
 		std::vector<Type> parameterTypes{ Type::Integer, Type::Integer };
 		Type returnType = Type::Integer;
 		bool isField = false;
+		bool isOptional = false;
 	};
 
 	struct Options
@@ -50,6 +52,7 @@ namespace DecryptionTranslator
 		std::string source;
 		std::vector<std::string> hooks;
 		std::vector<std::string> fieldHooks;
+		std::vector<std::string> skippedHooks;
 	};
 
 	[[nodiscard]] std::string_view HelperIncludes();

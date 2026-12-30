@@ -99,9 +99,19 @@ public sealed class Runtime
     public UnrealObject? ObjectAt(int index) => index < 0 || index >= ObjectCount ? null : ItemObject(index);
 
     /// <summary>The text of a name table entry.</summary>
-    public string ResolveName(uint index) => names.GetOrAdd(index, static (key, runtime) => Layout.NamePoolKind == "pool" ? runtime.ReadPoolEntry(key) : runtime.ReadLegacyEntry(key), this);
+	public string ResolveName(uint index) => names.GetOrAdd(index, static (key, runtime) => runtime.ReadName(key), this);
 
-    public string NameText(FName name)
+	private string ReadName(uint index)
+	{
+		var resolved = Decryption.HasResolveHook ? System.Text.Encoding.UTF8.GetString(Decryption.GNamesResolve(index)) : "";
+
+		if (resolved.Length > 0)
+			return resolved;
+
+		return Layout.NamePoolKind == "pool" ? ReadPoolEntry(index) : ReadLegacyEntry(index);
+	}
+
+	public string NameText(FName name)
     {
         Span<byte> data = stackalloc byte[NameBufferSize];
         data.Clear();

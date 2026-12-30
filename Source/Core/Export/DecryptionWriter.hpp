@@ -38,6 +38,7 @@ namespace DecryptionWriter
 	{
 		std::string characterFunction;
 		std::string entryFunction;
+		std::string resolveFunction;
 		bool hasItemAddressHook = false;
 		std::vector<Wrapper> points;
 		std::vector<NameField> nameFields;

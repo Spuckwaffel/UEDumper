@@ -38,6 +38,7 @@ namespace LuaSyntax
 		int64_t integer = 0;
 		double number = 0.0;
 		std::vector<std::unique_ptr<Expression>> operands;
+		std::vector<std::unique_ptr<Expression>> keys;
 		std::shared_ptr<Statement> function;
 	};
 

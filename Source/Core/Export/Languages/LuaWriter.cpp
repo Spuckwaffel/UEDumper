@@ -287,6 +287,9 @@ namespace Languages
 			if (!plan.entryFunction.empty())
 				stream << std::format("Decryption.FNameEntry = Script.{}\n", plan.entryFunction);
 
+			if (!plan.resolveFunction.empty())
+				stream << std::format("Decryption.GNamesResolve = Script.{}\n", plan.resolveFunction);
+
 			if (decryption.DecryptsNamesLate())
 				stream << "\n-- Names stay encrypted until they become text, because their number doesn't fit into an FName.\nDecryption.decryptsNamesLate = true\n";
 

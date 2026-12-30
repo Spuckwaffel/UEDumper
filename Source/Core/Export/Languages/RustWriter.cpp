@@ -388,7 +388,8 @@ namespace Languages
 			if (hasScript)
 				stream << "use crate::memory;\n";
 
-			stream << std::format("\npub const HAS_CHARACTER_HOOK: bool = {};\npub const HAS_ITEM_ADDRESS_HOOK: bool = {};\n\n", !plan.characterFunction.empty(), plan.hasItemAddressHook);
+			stream << std::format(
+				"\npub const HAS_CHARACTER_HOOK: bool = {};\npub const HAS_ITEM_ADDRESS_HOOK: bool = {};\npub const HAS_RESOLVE_HOOK: bool = {};\n\n", !plan.characterFunction.empty(), plan.hasItemAddressHook, !plan.resolveFunction.empty());
 			stream << std::format("/// Names stay encrypted until they become text, because their number doesn't fit into an FName.\npub const DECRYPTS_NAMES_LATE: bool = {};\n\n", decryption.DecryptsNamesLate());
 
 			if (!hasNameHooks)
@@ -415,6 +416,7 @@ namespace Languages
 				plan.characterFunction.empty() ? "character" : std::format("script::{}(character, position, length, wide)", plan.characterFunction));
 
 			stream << std::format("pub fn FNameEntry(bytes: Vec<u8>, index: u64) -> Vec<u8> {{\n    {}\n}}\n\n", plan.entryFunction.empty() ? "bytes" : std::format("script::{}(bytes, index)", plan.entryFunction));
+			stream << std::format("pub fn GNamesResolve(index: u64) -> Vec<u8> {{\n    {}\n}}\n\n", plan.resolveFunction.empty() ? "let _ = index;\n    Vec::new()" : std::format("script::{}(index)", plan.resolveFunction));
 
 			stream << "pub fn FNameRecord(value: u64, address: u64) -> u64 {\n    let mut record = value;\n\n";
 
