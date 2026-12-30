@@ -4,6 +4,7 @@
 #include "Core/Properties/BoolProperty.hpp"
 #include "Core/Properties/Property.hpp"
 #include "Core/Reflection/FieldType.hpp"
+#include "Core/Reflection/Member.hpp"
 
 #include <cstdint>
 #include <string>
@@ -30,4 +31,6 @@ namespace TypeResolver
 	[[nodiscard]] bool IsBitField(const BoolProperty& property);
 
 	[[nodiscard]] int BitPosition(uint8_t byteMask);
+
+	bool WriteWidePointerAsBytes(Reflection::Member& member);
 }

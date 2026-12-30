@@ -550,4 +550,19 @@ namespace TypeResolver
 
 		return shiftFour + shiftTwo + shiftOne + correction;
 	}
+
+	bool WriteWidePointerAsBytes(Reflection::Member& member)
+	{
+		const bool isPointer = member.type.kind == PropertyKind::ObjectProperty || member.type.kind == PropertyKind::ClassProperty;
+		if (!isPointer || member.userEdited || member.isBit || member.arrayDim <= 0)
+			return false;
+
+		if (member.size == member.arrayDim * static_cast<int>(sizeof(uint64_t)))
+			return false;
+
+		member.type = Reflection::FieldType(false, PropertyKind::Int8Property, std::string(Reflection::BasicTypes::UnsignedChar));
+		member.arrayDim = member.size;
+
+		return true;
+	}
 }

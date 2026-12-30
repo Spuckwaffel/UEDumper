@@ -31,6 +31,9 @@ namespace Reflection
 			if (type.kind == PropertyKind::ObjectProperty || type.kind == PropertyKind::ClassProperty)
 				return addTypePrefix || insideSignature;
 
+			if (type.kind == PropertyKind::InterfaceProperty)
+				return insideSignature && type.subTypes.empty();
+
 			const bool isGeneratedStruct = type.info->structure && !type.info->structure->fullName.starts_with("/Custom/");
 
 			return insideSignature && type.kind == PropertyKind::StructProperty && isGeneratedStruct;

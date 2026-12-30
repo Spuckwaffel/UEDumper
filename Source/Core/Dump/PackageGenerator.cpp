@@ -341,6 +341,9 @@ namespace
 				member.arrayDim = member.size;
 			}
 
+			if (TypeResolver::WriteWidePointerAsBytes(member))
+				Logger::Log(LogLevel::Debug, "CORE", "Struct %s: %s at offset 0x%X is a pointer of 0x%X bytes, writing it as bytes", structure.cppName.c_str(), member.name.c_str(), member.offset, member.size);
+
 			if (member.type.kind == PropertyKind::TextProperty && textSize == 0)
 				textSize = property.ElementSize();
 

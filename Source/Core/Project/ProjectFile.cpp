@@ -1,6 +1,7 @@
 #include "Core/Project/ProjectFile.hpp"
 
 #include "Core/Base/Logger.hpp"
+#include "Core/Dump/TypeResolver.hpp"
 
 #include <AES/AES.h>
 #include <nlohmann/json.hpp>
@@ -103,6 +104,8 @@ namespace
 		member.isBit = object.at("i").get<bool>();
 		member.bitOffset = object.at("b").get<int>();
 		member.userEdited = object.at("u").get<bool>();
+
+		TypeResolver::WriteWidePointerAsBytes(member);
 
 		return member;
 	}

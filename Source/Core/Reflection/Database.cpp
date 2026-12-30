@@ -635,7 +635,7 @@ namespace Reflection
 
 		for (const auto& [enumName, enumSize] : enumSizes)
 		{
-			const auto found = enumLookup.find(enumName);
+			const auto found = enumLookup.find(MakeValidIdentifier(enumName));
 			if (found == enumLookup.end())
 				continue;
 
