@@ -119,6 +119,7 @@ namespace
 			Integer("blockBits", namePool.blockBits),
 			Integer("legacyChunksOffset", namePool.legacyChunksOffset),
 			Integer("legacyNameOffset", namePool.legacyNameOffset),
+			Integer("legacyHardcodedNames", namePool.legacyHardcodedNames),
 			Boolean("casePreservingName", config.features.casePreservingName),
 			Integer("objectClassOffset", offsets.object.classPrivate),
 			Integer("objectOuterOffset", offsets.object.outerPrivate),

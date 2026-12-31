@@ -29,6 +29,8 @@ private:
 
 	[[nodiscard]] std::string ReadLegacyEntry(uint32_t index) const;
 
+	[[nodiscard]] uint64_t OffsetPoolEntry(uint64_t poolPointerAddress, uint32_t index) const;
+
 	[[nodiscard]] uint64_t ReadPointer(DecryptionPoint point, uint64_t pointerAddress) const;
 
 	[[nodiscard]] uint64_t EntryAddress(uint64_t defaultEntry, uint32_t index) const;

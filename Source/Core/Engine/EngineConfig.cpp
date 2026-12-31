@@ -205,7 +205,7 @@ namespace
 		{
 			const auto kind = ParseNamePoolKind(*kindText);
 			if (!kind)
-				return std::unexpected(std::format("NamePool.Kind has to be \"pool\", \"legacy-flat\", \"legacy-chunked\" or \"legacy-chunk-table\", not \"{}\"", *kindText));
+				return std::unexpected(std::format("NamePool.Kind has to be \"pool\", \"legacy-flat\", \"legacy-chunked\", \"legacy-chunk-table\" or \"legacy-offsets\", not \"{}\"", *kindText));
 
 			config.namePool.kind = *kind;
 		}
@@ -217,6 +217,7 @@ namespace
 		ReadValue(namePool["BlockBits"], config.namePool.blockBits);
 		ReadValue(namePool["LegacyChunksOffset"], config.namePool.legacyChunksOffset);
 		ReadValue(namePool["LegacyNameOffset"], config.namePool.legacyNameOffset);
+		ReadValue(namePool["LegacyHardcodedNames"], config.namePool.legacyHardcodedNames);
 
 		config.objectArray = ObjectArrayLayout::Default(config.version, features.stats);
 
@@ -365,6 +366,7 @@ std::string EngineConfig::ToToml() const
 		{ "BlockBits", namePool.blockBits },
 		{ "LegacyChunksOffset", HexValue(namePool.legacyChunksOffset) },
 		{ "LegacyNameOffset", HexValue(namePool.legacyNameOffset) },
+		{ "LegacyHardcodedNames", namePool.legacyHardcodedNames },
 	};
 
 	toml::table objectArrayTable{

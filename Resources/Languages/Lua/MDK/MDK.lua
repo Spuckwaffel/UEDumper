@@ -191,20 +191,43 @@ local function readPoolEntry(index)
     return isWide and wideText(buffer, length) or ffi.string(buffer, length)
 end
 
-local function readLegacyEntry(index)
-    local array = namePool + Layout.legacyChunksOffset
-    local entries, slot
+local function offsetPoolEntry(poolPointerAddress, index)
+    local poolBase = readEncrypted("GNamesBlock", poolPointerAddress)
+    local poolSize = readNumber("uint32_t", poolPointerAddress + Layout.pointerSize)
+    local offset = index
 
-    if Layout.namePoolKind == "legacy-flat" then
-        entries, slot = readEncrypted("GNamesBlock", array), index
-    else
-        local chunks = Layout.namePoolKind == "legacy-chunk-table" and readEncrypted("GNamesBlock", array) or array
-
-        entries = chunks ~= 0 and readEncrypted("GNamesBlock", chunks + Layout.pointerSize * math.floor(index / LEGACY_ELEMENTS_PER_CHUNK)) or 0
-        slot = index % LEGACY_ELEMENTS_PER_CHUNK
+    if index < Layout.legacyHardcodedNames then
+        offset = readNumber("uint32_t", namePool - 4 * Layout.legacyHardcodedNames + 4 * index)
     end
 
-    local entry = entries ~= 0 and readEncrypted("GNamesEntry", entries + Layout.pointerSize * slot) or 0
+    if poolBase == 0 or offset == 0 or offset % 4 ~= 0 or offset > poolSize then
+        return 0
+    end
+
+    return poolBase + offset
+end
+
+local function readLegacyEntry(index)
+    local array = namePool + Layout.legacyChunksOffset
+    local entry
+
+    if Layout.namePoolKind == "legacy-offsets" then
+        entry = offsetPoolEntry(array, index)
+    else
+        local entries, slot
+
+        if Layout.namePoolKind == "legacy-flat" then
+            entries, slot = readEncrypted("GNamesBlock", array), index
+        else
+            local chunks = Layout.namePoolKind == "legacy-chunk-table" and readEncrypted("GNamesBlock", array) or array
+
+            entries = chunks ~= 0 and readEncrypted("GNamesBlock", chunks + Layout.pointerSize * math.floor(index / LEGACY_ELEMENTS_PER_CHUNK)) or 0
+            slot = index % LEGACY_ELEMENTS_PER_CHUNK
+        end
+
+        entry = entries ~= 0 and readEncrypted("GNamesEntry", entries + Layout.pointerSize * slot) or 0
+    end
+
     entry = decrypt("GNamesEntryAddress", entry, index)
 
     if entry == 0 then

@@ -94,8 +94,13 @@ std::string NamePool::ReadLegacyEntry(const uint32_t index) const
 
 	uint64_t entries = 0;
 	uint32_t entryIndex = index;
+	uint64_t defaultEntry = 0;
 
-	if (layout.kind == NamePoolKind::LegacyFlat)
+	if (layout.kind == NamePoolKind::LegacyOffsets)
+	{
+		defaultEntry = OffsetPoolEntry(arrayAddress, index);
+	}
+	else if (layout.kind == NamePoolKind::LegacyFlat)
 	{
 		entries = ReadPointer(DecryptionPoint::GNamesBlock, arrayAddress);
 	}
@@ -110,7 +115,8 @@ std::string NamePool::ReadLegacyEntry(const uint32_t index) const
 			entries = ReadPointer(DecryptionPoint::GNamesBlock, chunkTable + 8ull * chunkIndex);
 	}
 
-	const auto defaultEntry = entries ? ReadPointer(DecryptionPoint::GNamesEntry, entries + 8ull * entryIndex) : 0;
+	if (entries)
+		defaultEntry = ReadPointer(DecryptionPoint::GNamesEntry, entries + 8ull * entryIndex);
 
 	const auto entry = EntryAddress(defaultEntry, index);
 	if (!entry)
@@ -124,6 +130,29 @@ std::string NamePool::ReadLegacyEntry(const uint32_t index) const
 	name.resize(strnlen(name.data(), name.size()));
 
 	return name;
+}
+
+uint64_t NamePool::OffsetPoolEntry(const uint64_t poolPointerAddress, const uint32_t index) const
+{
+	const auto poolBase = ReadPointer(DecryptionPoint::GNamesBlock, poolPointerAddress);
+	const auto poolSize = process.Read<uint32_t>(poolPointerAddress + sizeof(uint64_t));
+
+	uint32_t offset = index;
+
+	if (index < static_cast<uint32_t>(layout.legacyHardcodedNames))
+	{
+		const uint64_t hardcodedOffsets = address - sizeof(uint32_t) * static_cast<uint64_t>(layout.legacyHardcodedNames);
+
+		offset = process.Read<uint32_t>(hardcodedOffsets + sizeof(uint32_t) * static_cast<uint64_t>(index));
+
+		if (offset == 0)
+			return 0;
+	}
+
+	if (!poolBase || offset % sizeof(uint32_t) != 0 || offset > poolSize)
+		return 0;
+
+	return poolBase + offset;
 }
 
 uint64_t NamePool::ReadPointer(const DecryptionPoint point, const uint64_t pointerAddress) const

@@ -437,7 +437,7 @@ namespace MdkGenerator
 			stream << "#pragma once\n\n";
 			stream << "#include <cstdint>\n\n";
 			stream << "namespace MDKLayout\n{\n";
-			stream << "\tenum class NamePoolKind\n\t{\n\t\tPool,\n\t\tLegacyFlat,\n\t\tLegacyChunked,\n\t\tLegacyChunkTable,\n\t};\n\n";
+			stream << "\tenum class NamePoolKind\n\t{\n\t\tPool,\n\t\tLegacyFlat,\n\t\tLegacyChunked,\n\t\tLegacyChunkTable,\n\t\tLegacyOffsets,\n\t};\n\n";
 
 			stream << std::format("\tconstexpr uint64_t gObjectsRva = 0x{:X};\n", testTarget.gObjectsRva);
 			stream << std::format("\tconstexpr uint64_t gNamesRva = 0x{:X};\n", testTarget.gNamesRva);
@@ -469,6 +469,7 @@ namespace MdkGenerator
 			stream << std::format("\tconstexpr int blockBits = {};\n", namePool.blockBits);
 			stream << std::format("\tconstexpr int legacyChunksOffset = {};\n", ExportHelpers::SignedHex(namePool.legacyChunksOffset));
 			stream << std::format("\tconstexpr int legacyNameOffset = {};\n", ExportHelpers::SignedHex(namePool.legacyNameOffset));
+			stream << std::format("\tconstexpr int legacyHardcodedNames = {};\n", namePool.legacyHardcodedNames);
 			stream << std::format("\tconstexpr bool casePreservingName = {};\n\n", config.features.casePreservingName);
 
 			stream << std::format("\tconstexpr int nameSize = {};\n", offsets.name.record.size);

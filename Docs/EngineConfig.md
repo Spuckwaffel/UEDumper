@@ -31,7 +31,7 @@ Ignore = true             # never searched for, e.g. when the game encrypts it; 
 
 [NamePool]
 AutoDetect = true
-Kind = "pool"             # FNamePool (4.23+), or "legacy-flat", "legacy-chunked", "legacy-chunk-table" for older name arrays
+Kind = "pool"             # FNamePool (4.23+), or "legacy-flat", "legacy-chunked", "legacy-chunk-table", "legacy-offsets" for older name arrays
 
 [ObjectArray]
 AutoDetect = true
@@ -48,6 +48,8 @@ Script = "Decryption/Game.lua"  # relative to the Configs folder
 [Names]
 Map = "Names/Game.toml"         # relative to the Configs folder: obfuscated names and their real names
 ```
+
+`legacy-offsets` is a name table some 4.x games (State of Decay 2) use instead of `TNameEntryArray`: the names are packed in one block, and a name's index is its byte offset in that block. GNames is the global holding the block's address, with the block's size after it. The first names, which have small indices, are looked up in an array of offsets right before GNames, and `LegacyHardcodedNames` is how many entries it has. Auto-detection finds both, and where the string starts in an entry (`LegacyNameOffset`).
 
 Member offsets (`UObject`, `UStruct`, `UFunction`, `UEnum`, `FField`, the property classes and so on) are computed for the version and match the Win64 shipping layouts of the engine sources from 4.0 to 6.0. With `Version = "Auto"`, the version is read from an engine version string in the game: a branch name (`++UE4+Release-4.27`, `++depot+UE4-Releases+4.10`, `++UE4+4.26-Mordhau`, `++unreal+4.22+UE4-Gunfire`), the full engine version (`4.13.2-0+UE4`, `5.8.3-58210709+++UE5+Release-5.8`, `5.7.4-++UE5+Release-5.7-CL-51494982`, `5.4.4-UE5-CL-0`, `6.0.0-61568780+++Fortnite+Release-44.10`), or on 5.3+ the crash session copy of it, which also covers custom branches (`5.7.4-1479628+pioneer_2.10.x`), and the member offsets are then found on the live objects, so games that changed the engine's layout dump without hand-written offsets. The version itself isn't needed and nothing falls back to it: whether properties are UObjects or FFields is read from the objects, the FName field order and flags from the names, and whether the game is Unreal Engine 4 or 5 from `FVector` (doubles mean 5). A member that can't be found is left unknown and reported, and a name pool or object array layout that can't be detected stops the setup with an error. `[MemberOffsets]` overrides single members and always wins; overridden members, and members the decryption script hooks, aren't searched for.
 

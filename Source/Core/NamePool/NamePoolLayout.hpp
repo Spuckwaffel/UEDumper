@@ -13,13 +13,15 @@ enum class NamePoolKind
 	LegacyFlat,
 	LegacyChunked,
 	LegacyChunkTable,
+	LegacyOffsets,
 };
 
-inline constexpr std::array<std::pair<NamePoolKind, std::string_view>, 4> namePoolKindNames{ {
+inline constexpr std::array<std::pair<NamePoolKind, std::string_view>, 5> namePoolKindNames{ {
 	{ NamePoolKind::Pool, "pool" },
 	{ NamePoolKind::LegacyFlat, "legacy-flat" },
 	{ NamePoolKind::LegacyChunked, "legacy-chunked" },
 	{ NamePoolKind::LegacyChunkTable, "legacy-chunk-table" },
+	{ NamePoolKind::LegacyOffsets, "legacy-offsets" },
 } };
 
 inline std::string_view NamePoolKindName(const NamePoolKind kind)
@@ -54,6 +56,7 @@ struct NamePoolLayout
 	int blockBits = 16;
 	int legacyChunksOffset = 0;
 	int legacyNameOffset = 0x10;
+	int legacyHardcodedNames = 0;
 
 	[[nodiscard]] bool IsLegacy() const { return kind != NamePoolKind::Pool; }
 

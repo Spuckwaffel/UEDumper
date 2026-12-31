@@ -279,8 +279,28 @@ namespace
 
 		uintptr_t entries = 0;
 		uint32_t entryIndex = index;
+		uintptr_t defaultEntry = 0;
 
-		if (PoolKind == Kind::LegacyFlat)
+		if (PoolKind == Kind::LegacyOffsets)
+		{
+			const uintptr_t poolBase = ReadPointer(arrayAddress, &SDKDecryption::GNamesBlock);
+			const auto poolSize = *reinterpret_cast<const uint32_t*>(arrayAddress + sizeof(uintptr_t));
+
+			uint32_t offset = index;
+
+			if (index < static_cast<uint32_t>(LegacyHardcodedNames))
+			{
+				const auto* hardcodedOffsets = reinterpret_cast<const uint32_t*>(NamePool() - sizeof(uint32_t) * LegacyHardcodedNames);
+
+				offset = hardcodedOffsets[index];
+			}
+
+			const bool isValidOffset = offset != 0 && offset % sizeof(uint32_t) == 0 && offset <= poolSize;
+
+			if (poolBase && isValidOffset)
+				defaultEntry = poolBase + offset;
+		}
+		else if (PoolKind == Kind::LegacyFlat)
 		{
 			entries = ReadPointer(arrayAddress, &SDKDecryption::GNamesBlock);
 		}
@@ -294,7 +314,8 @@ namespace
 			entryIndex = index % legacyElementsPerChunk;
 		}
 
-		const uintptr_t defaultEntry = entries ? ReadPointer(entries + sizeof(uintptr_t) * entryIndex, &SDKDecryption::GNamesEntry) : 0;
+		if (entries)
+			defaultEntry = ReadPointer(entries + sizeof(uintptr_t) * entryIndex, &SDKDecryption::GNamesEntry);
 
 		const auto entry = static_cast<uintptr_t>(SDKDecryption::GNamesEntryAddress(defaultEntry, index));
 		if (!entry)

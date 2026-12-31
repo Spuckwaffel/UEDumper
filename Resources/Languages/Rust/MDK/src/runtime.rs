@@ -213,16 +213,20 @@ impl Runtime {
         let array = offset_address(self.name_pool, LEGACY_CHUNKS_OFFSET);
         let read_block = |address: u64| read_encrypted(address, decryption::GNamesBlock);
 
-        let (entries, slot) = if NAME_POOL_KIND == "legacy-flat" {
-            (read_block(array), index)
+        let default_entry = if NAME_POOL_KIND == "legacy-offsets" {
+            self.offset_pool_entry(array, index)
         } else {
-            let table = if NAME_POOL_KIND == "legacy-chunk-table" { read_block(array) } else { array };
-            let chunk = (index / LEGACY_ELEMENTS_PER_CHUNK) as u64;
+            let (entries, slot) = if NAME_POOL_KIND == "legacy-flat" {
+                (read_block(array), index)
+            } else {
+                let table = if NAME_POOL_KIND == "legacy-chunk-table" { read_block(array) } else { array };
+                let chunk = (index / LEGACY_ELEMENTS_PER_CHUNK) as u64;
 
-            (if table == 0 { 0 } else { read_block(table + POINTER_SIZE as u64 * chunk) }, index % LEGACY_ELEMENTS_PER_CHUNK)
+                (if table == 0 { 0 } else { read_block(table + POINTER_SIZE as u64 * chunk) }, index % LEGACY_ELEMENTS_PER_CHUNK)
+            };
+
+            if entries == 0 { 0 } else { read_encrypted(entries + POINTER_SIZE as u64 * slot as u64, decryption::GNamesEntry) }
         };
-
-        let default_entry = if entries == 0 { 0 } else { read_encrypted(entries + POINTER_SIZE as u64 * slot as u64, decryption::GNamesEntry) };
         let entry = decryption::GNamesEntryAddress(default_entry, index as u64);
 
         if entry == 0 {
@@ -233,6 +237,26 @@ impl Runtime {
         memory::read_bytes(offset_address(entry, LEGACY_NAME_OFFSET), &mut bytes);
 
         Self::name_text(&Self::decrypt_name(bytes, false, index), false, true)
+    }
+
+    fn offset_pool_entry(&self, pool_pointer_address: u64, index: u32) -> u64 {
+        let pool_base = read_encrypted(pool_pointer_address, decryption::GNamesBlock);
+        let pool_size = read::<u32>(pool_pointer_address + POINTER_SIZE as u64);
+        let hardcoded_names = LEGACY_HARDCODED_NAMES.max(0) as u32;
+
+        let offset = if index < hardcoded_names {
+            let hardcoded_offsets = self.name_pool - 4 * hardcoded_names as u64;
+
+            read::<u32>(hardcoded_offsets + 4 * index as u64)
+        } else {
+            index
+        };
+
+        if pool_base == 0 || offset == 0 || offset % 4 != 0 || offset > pool_size {
+            return 0;
+        }
+
+        pool_base + offset as u64
     }
 
     /// The text of a name table entry.

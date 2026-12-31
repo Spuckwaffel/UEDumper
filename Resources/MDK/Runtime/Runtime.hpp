@@ -186,8 +186,28 @@ namespace MDKRuntime
 
 			uint64_t entries = 0;
 			uint32_t entryIndex = index;
+			uint64_t defaultEntry = 0;
 
-			if constexpr (MDKLayout::namePoolKind == MDKLayout::NamePoolKind::LegacyFlat)
+			if constexpr (MDKLayout::namePoolKind == MDKLayout::NamePoolKind::LegacyOffsets)
+			{
+				const uint64_t poolBase = readBlock(arrayAddress);
+				const auto poolSize = Memory::Read<uint32_t>(arrayAddress + 8ull);
+
+				uint32_t offset = index;
+
+				if (index < static_cast<uint32_t>(MDKLayout::legacyHardcodedNames))
+				{
+					const uint64_t hardcodedOffsets = RuntimeState().namePool - sizeof(uint32_t) * static_cast<uint64_t>(MDKLayout::legacyHardcodedNames);
+
+					offset = Memory::Read<uint32_t>(hardcodedOffsets + sizeof(uint32_t) * static_cast<uint64_t>(index));
+				}
+
+				const bool isValidOffset = offset != 0 && offset % sizeof(uint32_t) == 0 && offset <= poolSize;
+
+				if (poolBase && isValidOffset)
+					defaultEntry = poolBase + offset;
+			}
+			else if constexpr (MDKLayout::namePoolKind == MDKLayout::NamePoolKind::LegacyFlat)
 			{
 				entries = readBlock(arrayAddress);
 			}
@@ -202,8 +222,11 @@ namespace MDKRuntime
 					entries = readBlock(chunkTable + 8ull * chunkIndex);
 			}
 
-			const uint64_t entryPointerAddress = entries + 8ull * entryIndex;
-			const uint64_t defaultEntry = entries ? MDKDecryption::GNamesEntry(ReadPointer(entryPointerAddress), entryPointerAddress) : 0;
+			if (entries)
+			{
+				const uint64_t entryPointerAddress = entries + 8ull * entryIndex;
+				defaultEntry = MDKDecryption::GNamesEntry(ReadPointer(entryPointerAddress), entryPointerAddress);
+			}
 
 			const uint64_t entry = EntryAddress(defaultEntry, index);
 			if (!entry)

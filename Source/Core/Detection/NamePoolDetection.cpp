@@ -10,12 +10,16 @@
 #include <cstring>
 #include <string_view>
 #include <tuple>
+#include <vector>
 
 namespace
 {
 	constexpr size_t comparisonIndexSampleCount = 80;
 	constexpr uint32_t legacyElementsPerChunk = 0x4000;
 	constexpr size_t legacyIdentifierLength = 32;
+	constexpr int maximumHardcodedNames = 0x800;
+	constexpr uint32_t minimumOffsetPoolSize = 0x1000;
+	constexpr uint32_t maximumOffsetPoolSize = 0x40000000;
 
 	bool HasNoneAt(const Process& process, const uint64_t entry, const int nameOffset)
 	{
@@ -51,6 +55,50 @@ namespace
 		};
 
 		return recordsAt(0) || recordsAt(8);
+	}
+
+	bool DetectOffsetPool(const Process& process, const uint64_t gNames, NamePoolLayout& layout)
+	{
+		const uint64_t poolPointerAddress = gNames + layout.legacyChunksOffset;
+
+		const auto poolBase = process.Read<uint64_t>(poolPointerAddress);
+		const auto poolSize = process.Read<uint32_t>(poolPointerAddress + sizeof(uint64_t));
+
+		if (!PointerValidation::IsPlausiblePointer(poolBase) || poolSize < minimumOffsetPoolSize || poolSize > maximumOffsetPoolSize)
+			return false;
+
+		std::vector<uint32_t> offsets(maximumHardcodedNames);
+
+		if (!process.Read(gNames - sizeof(uint32_t) * offsets.size(), offsets.data(), sizeof(uint32_t) * offsets.size()))
+			return false;
+
+		for (int count = 2; count <= maximumHardcodedNames; count++)
+		{
+			const auto offset = offsets[offsets.size() - count];
+
+			if (offset % sizeof(uint32_t) != 0 || offset > poolSize)
+				return false;
+
+			const uint64_t firstEntry = poolBase + offset;
+			const uint64_t secondEntry = poolBase + offsets[offsets.size() - count + 1];
+
+			if (offset == 0 || process.Read<uint32_t>(firstEntry) != 0 || process.Read<uint32_t>(secondEntry) != 2)
+				continue;
+
+			for (const int nameOffset : { 0x08, 0x0C, 0x10 })
+			{
+				if (!HasNoneAt(process, firstEntry, nameOffset) || !IsIdentifierAt(process, secondEntry, nameOffset))
+					continue;
+
+				layout.kind = NamePoolKind::LegacyOffsets;
+				layout.legacyNameOffset = nameOffset;
+				layout.legacyHardcodedNames = count;
+
+				return true;
+			}
+		}
+
+		return false;
 	}
 
 	bool IsFlatLegacyArray(const Process& process, const uint64_t arrayAddress, const uint64_t entries)
@@ -212,6 +260,9 @@ bool NamePoolDetection::DetectNamePool(const Process& process, const uint64_t gN
 
 bool NamePoolDetection::DetectLegacyNames(const Process& process, const uint64_t gNames, NamePoolLayout& layout)
 {
+	if (DetectOffsetPool(process, gNames, layout))
+		return true;
+
 	const uint64_t arrayAddress = gNames + layout.legacyChunksOffset;
 
 	const auto entries = process.Read<uint64_t>(arrayAddress);

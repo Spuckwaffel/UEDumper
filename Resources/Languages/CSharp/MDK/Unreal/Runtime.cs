@@ -346,10 +346,15 @@ public sealed class Runtime
     private string ReadLegacyEntry(uint index)
     {
         var array = At(namePool, Layout.LegacyChunksOffset);
-        ulong entries;
+        ulong entries = 0;
+        ulong defaultEntry = 0;
         var slot = index;
 
-        if (Layout.NamePoolKind == "legacy-flat")
+        if (Layout.NamePoolKind == "legacy-offsets")
+        {
+            defaultEntry = OffsetPoolEntry(array, index);
+        }
+        else if (Layout.NamePoolKind == "legacy-flat")
         {
             entries = ReadEncrypted(array, Decryption.GNamesBlock);
         }
@@ -360,7 +365,9 @@ public sealed class Runtime
             slot = index % LegacyElementsPerChunk;
         }
 
-        var defaultEntry = entries == 0 ? 0 : ReadEncrypted(entries + (ulong)Layout.PointerSize * slot, Decryption.GNamesEntry);
+        if (entries != 0)
+            defaultEntry = ReadEncrypted(entries + (ulong)Layout.PointerSize * slot, Decryption.GNamesEntry);
+
         var entry = Decryption.GNamesEntryAddress(defaultEntry, index);
 
         if (entry == 0)
@@ -370,6 +377,24 @@ public sealed class Runtime
         Memory.Read(At(entry, Layout.LegacyNameOffset), bytes);
 
         return DecodeText(DecryptName(bytes, false, index), false, true);
+    }
+
+    private ulong OffsetPoolEntry(ulong poolPointerAddress, uint index)
+    {
+        var poolBase = ReadEncrypted(poolPointerAddress, Decryption.GNamesBlock);
+        var poolSize = Memory.Read<uint>(poolPointerAddress + (ulong)Layout.PointerSize);
+        var offset = index;
+
+        if (index < (uint)Layout.LegacyHardcodedNames)
+        {
+            var hardcodedOffsets = namePool - 4 * (ulong)Layout.LegacyHardcodedNames;
+            offset = Memory.Read<uint>(hardcodedOffsets + 4 * (ulong)index);
+        }
+
+        if (poolBase == 0 || offset == 0 || offset % 4 != 0 || offset > poolSize)
+            return 0;
+
+        return poolBase + offset;
     }
 
     private UnrealObject? WorldFromManagers()

@@ -1111,7 +1111,7 @@ namespace SdkGenerator
 
 			const auto boolText = [](const bool value) { return value ? "true" : "false"; };
 
-			constexpr std::array poolKindNames{ "Pool", "LegacyFlat", "LegacyChunked", "LegacyChunkTable" };
+			constexpr std::array poolKindNames{ "Pool", "LegacyFlat", "LegacyChunked", "LegacyChunkTable", "LegacyOffsets" };
 
 			stream << "#pragma once\n\n";
 			stream << "#include <cstdint>\n\n";
@@ -1147,7 +1147,7 @@ namespace SdkGenerator
 			stream << "\t}\n\n";
 
 			stream << "\tnamespace NamePool\n\t{\n";
-			stream << "\t\tenum class Kind\n\t\t{\n\t\t\tPool,\n\t\t\tLegacyFlat,\n\t\t\tLegacyChunked,\n\t\t\tLegacyChunkTable,\n\t\t};\n\n";
+			stream << "\t\tenum class Kind\n\t\t{\n\t\t\tPool,\n\t\t\tLegacyFlat,\n\t\t\tLegacyChunked,\n\t\t\tLegacyChunkTable,\n\t\t\tLegacyOffsets,\n\t\t};\n\n";
 			stream << std::format("\t\tinline constexpr Kind PoolKind = Kind::{};\n", poolKindNames[static_cast<size_t>(namePool.kind)]);
 			stream << std::format("\t\tinline constexpr int BlocksOffset = {};\n", ExportHelpers::SignedHex(namePool.blocksOffset));
 			stream << std::format("\t\tinline constexpr int EntryHeaderOffset = {};\n", ExportHelpers::SignedHex(namePool.entryHeaderOffset));
@@ -1156,6 +1156,7 @@ namespace SdkGenerator
 			stream << std::format("\t\tinline constexpr int BlockBits = {};\n", namePool.blockBits);
 			stream << std::format("\t\tinline constexpr int LegacyChunksOffset = {};\n", ExportHelpers::SignedHex(namePool.legacyChunksOffset));
 			stream << std::format("\t\tinline constexpr int LegacyNameOffset = {};\n", ExportHelpers::SignedHex(namePool.legacyNameOffset));
+			stream << std::format("\t\tinline constexpr int LegacyHardcodedNames = {};\n", namePool.legacyHardcodedNames);
 			stream << "\t}\n\n";
 
 			stream << "\tnamespace Name\n\t{\n";
